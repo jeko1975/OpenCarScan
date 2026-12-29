@@ -218,7 +218,7 @@ class Obd:
             self.fuel = None
         # Quello che serve al consumo si legge a ogni giro, come le lancette.
         fast = {*elm.FAST, *[i for i in ("FUEL_RATE", "MAF") if BY_ID[i]["pid"] in have][:1]}
-        first, slow_ones, at = [p for p in mine if p["id"] in fast], [p for p in mine if p["id"] not in fast], 0
+        at = 0
         self.wants, gate = {"codes"}, avvisi.Gate()
         self.fresh("CONNECTED", fuel=self.fuel, adapter=e.version, protocol=e.protocol, supported=[p["id"] for p in mine + psa], values=values, volts=rest, odometer=km)
         turn = psa_turn = 0
@@ -245,6 +245,8 @@ class Obd:
             turn += 1
             values = dict(self.state["values"])
             read = []
+            now = fast | set(self.limits())  # un avviso non puo' aspettare il giro lento
+            first, slow_ones = [p for p in mine if p["id"] in now], [p for p in mine if p["id"] not in now]
             for p in first + [slow_ones[(at + i) % len(slow_ones)] for i in range(min(SLOW_PER_ROUND, len(slow_ones)))]:
                 v = e.read(p)
                 self.put(values, p, v)

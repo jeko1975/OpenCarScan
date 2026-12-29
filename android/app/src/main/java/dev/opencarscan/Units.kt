@@ -33,6 +33,29 @@ object Units {
         else -> null
     }
 
+    private fun num(v: Double, d: Int) = String.format(Locale.getDefault(), "%.${d}f", v)
+
+    /** "12,4 km" */
+    fun far(km: Double): String = (if (imperial) km / KM_PER_MILE else km).let { num(it, if (it < 100) 1 else 0) } + " " + distance
+    val distance: String get() = tr(if (imperial) R.string.val_unit_mile else R.string.psa_unit_km)
+    fun volume(l: Double): String = if (imperial) "${num(l / LITRES_PER_GALLON, 2)} gal" else "${num(l, 2)} l"
+
+    /** Da litri per 100 km, o in miglia per gallone americano. */
+    fun use(per100: Double): String = if (imperial) "${num(100 / KM_PER_MILE * LITRES_PER_GALLON / per100, 1)} mpg (US)" else "${num(per100, 1)} l/100 km"
+
+    /** "1 h 05 min", "3 min 20 s" */
+    fun lasting(seconds: Double): String {
+        val s = Math.round(seconds)
+        return when {
+            s >= 3600 -> "%d h %02d min".format(s / 3600, s / 60 % 60)
+            s >= 60 -> "%d min %02d s".format(s / 60, s % 60)
+            else -> "$s s"
+        }
+    }
+
+    /** "03:20", "1:03:20" */
+    fun clock(ms: Long): String = (ms / 1000).let { s -> if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60) }
+
     enum class Choice(val key: String) { AUTO("auto"), METRIC("metric"), IMPERIAL("imperial") }
 
     @Volatile private var cached: Boolean? = null

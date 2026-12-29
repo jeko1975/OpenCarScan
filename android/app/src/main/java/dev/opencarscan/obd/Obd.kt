@@ -237,6 +237,17 @@ object Obd {
         synchronized(lock) { lock.notifyAll() }
     }
 
+    private class Raw(val cmd: String, val done: (List<String>?) -> Unit)
+    @Volatile private var raw: Raw? = null
+
+    /** Una richiesta scritta a mano ([Elm327.ReadOnly.typed]); [done] sul thread principale con le righe come arrivano, null se non risponde. */
+    fun request(cmd: String, done: (List<String>?) -> Unit) {
+        require(Elm327.ReadOnly.typed(cmd)) { cmd }
+        if (state.status != Status.CONNECTED) return done(null)
+        raw = Raw(cmd, done)
+        synchronized(lock) { lock.notifyAll() }
+    }
+
     /** Adattatore cambiato nella configurazione: si ricollega al nuovo. */
     fun sourceChanged() {
         synchronized(lock) {
@@ -362,6 +373,11 @@ object Obd {
                         s = readDiagnosis(gen, elm, s)
                         publish(gen, s)
                     }
+                    raw?.let { r ->
+                        raw = null
+                        val lines = try { elm.send(r.cmd, 5000) } catch (e: java.io.IOException) { main.post { r.done(null) }; throw e }
+                        main.post { r.done(lines) }
+                    }
                     val watch = watch
                     if (watch?.faults == true && t0 >= faultsAt) {
                         faultsAt = t0 + FAULTS_MS
@@ -382,7 +398,11 @@ object Obd {
                     val values = s.values.toMutableMap()
                     val readAt = s.readAt.toMutableMap()
                     val mine = wanted.filter { it.did == 0 && it.pid in supported }
-                    val (first, slow) = mine.partition { !wantsAll || it in ObdPid.FAST || it in extraPids || it in step }
+                    // Quello che serve al consumo si legge a ogni giro, come le lancette.
+                    // Lo stesso per i valori con un limite: un avviso non puo' aspettare il giro lento.
+                    val guarded = ObdApp.orNull?.let { c -> ObdAlerts.limits(c).keys }.orEmpty()
+                    val burn = listOf(ObdPid.FUEL_RATE, ObdPid.MAF).firstOrNull { it.pid in supported }
+                    val (first, slow) = mine.partition { !wantsAll || it in ObdPid.FAST || it == burn || it in guarded || it in extraPids || it in step }
                     fun read(p: ObdPid) {
                         val v = elm.read(p)
                         if (v == null) values.remove(p.pid) else {

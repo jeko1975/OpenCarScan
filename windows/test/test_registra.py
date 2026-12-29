@@ -44,6 +44,10 @@ class Recordings(unittest.TestCase):
         self.file.write_bytes(b"altro")
         self.assertRaises(ValueError, read, self.file)
 
+    def test_same_bytes_as_android(self):  # vedi RecFileTest.kt, stessiByteDiWindows
+        self.write([(0, "SPEED", 50), (300, "BOOST", 120.25)], codes=[(400, "P0420", False)])
+        self.assertEqual("4f435352010000018bcfe56800046175746f06706574726f6c000d904eac02ef0170f2bb0164f00420", self.file.read_bytes().hex())
+
     def test_trip(self):
         # Un'ora a 100 km/h con 10 g/s d'aria: 10/14,7/745*3600 = 3,29 litri.
         rows = [(t * 1000, i, v) for t in range(0, 3601, 5) for i, v in (("SPEED", 100), ("RPM", 2500), ("MAF", 10))]

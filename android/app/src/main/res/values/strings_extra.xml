@@ -96,4 +96,7 @@
     <string name="unit_gallon">gallon</string>
     <string name="win_yes">on</string>
     <string name="win_no">off</string>
+    <string name="usb_denied">Android did not give access to the USB adapter</string>
+    <string name="rec_start_short">Record</string>
+    <string name="rec_stop_short">● Stop</string>
 </resources>

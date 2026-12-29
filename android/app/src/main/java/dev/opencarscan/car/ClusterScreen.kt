@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
@@ -21,8 +22,10 @@ import androidx.lifecycle.LifecycleOwner
 import dev.opencarscan.Diag
 import dev.opencarscan.R
 import dev.opencarscan.obd.Obd
+import dev.opencarscan.obd.ObdAlerts
 import dev.opencarscan.obd.ObdDashStyle
 import dev.opencarscan.obd.ObdUi
+import dev.opencarscan.obd.Recorder
 import dev.opencarscan.ui.ObdClusterView
 
 /**
@@ -36,6 +39,7 @@ class ClusterScreen(car: CarContext) : Screen(car), SurfaceCallback, DefaultLife
     private var cluster: ObdClusterView? = null
     private var visible: Rect? = null
     private val update: () -> Unit = { refresh() }
+    private val alert: (String) -> Unit = { CarToast.makeText(carContext, it, CarToast.LENGTH_LONG).show() }
 
     init {
         lifecycle.addObserver(this)
@@ -45,12 +49,14 @@ class ClusterScreen(car: CarContext) : Screen(car), SurfaceCallback, DefaultLife
     override fun onStart(owner: LifecycleOwner) {
         cluster?.style = ObdDashStyle.get(carContext)
         Obd.addListener(update)
-        Obd.acquire(TAG, all = true, fast = true)
+        ObdAlerts.listeners += alert
+        Obd.acquire(TAG, all = true, fast = true, watch = Obd.Watch(emptyList(), faults = true))
         refresh()
     }
 
     override fun onStop(owner: LifecycleOwner) {
         Obd.removeListener(update)
+        ObdAlerts.listeners -= alert
         Obd.release(TAG)
     }
 
@@ -61,14 +67,18 @@ class ClusterScreen(car: CarContext) : Screen(car), SurfaceCallback, DefaultLife
             .addAction(action(R.string.app_codes) { screenManager.push(CodesScreen(carContext)) })
             .addAction(action(R.string.obd_details_values) { screenManager.push(ValuesScreen(carContext)) })
             .addAction(action(R.string.app_style) { screenManager.push(StyleScreen(carContext)) })
+            .addAction(action(if (Recorder.on) R.string.rec_stop_short else R.string.rec_start_short) { if (Recorder.on) Recorder.stop(hand = true) else Recorder.start(); invalidate() })
             .build())
         .build()
 
     private fun action(title: Int, onClick: () -> Unit) =
         Action.Builder().setTitle(carContext.getString(title)).setOnClickListener(onClick).build()
 
+    private var recording = false
+
     private fun refresh() {
         val s = Obd.state
+        if (recording != Recorder.on) { recording = Recorder.on; invalidate() }
         cluster?.update(s, when (s.status) {
             Obd.Status.CONNECTED -> null
             Obd.Status.NOT_SET -> carContext.getString(R.string.obd_hint_choose_phone)

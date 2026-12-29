@@ -492,6 +492,10 @@ class Elm327(private val transport: ObdTransport) {
                 MODE01.matches(c) || MODE02.matches(c) || MODE06.matches(c)
         }
 
+        /** Quelle che si possono scrivere a mano nel terminale: niente che cambi le impostazioni dell'adattatore. */
+        fun typed(cmd: String): Boolean = cmd == "ATRV" || cmd == "ATDPN" || cmd in CODES || cmd == VIN_REQUEST ||
+            MODE01.matches(cmd) || MODE02.matches(cmd) || MODE06.matches(cmd)
+
         fun check(cmd: String) {
             if (!allowed(cmd)) throw IllegalArgumentException("Comando OBD non ammesso (sola lettura): $cmd")
         }

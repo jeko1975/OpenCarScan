@@ -96,4 +96,7 @@
     <string name="unit_gallon">galón</string>
     <string name="win_yes">sí</string>
     <string name="win_no">no</string>
+    <string name="usb_denied">Android no ha dado acceso al adaptador USB</string>
+    <string name="rec_start_short">Grabar</string>
+    <string name="rec_stop_short">● Parar</string>
 </resources>

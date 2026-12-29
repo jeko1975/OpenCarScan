@@ -27,6 +27,13 @@ object Garage {
         /** Adattatore di quest'auto ([ObdSource.key]) e il suo nome; "" = quello attuale. */
         val obdSource: String = "",
         val obdName: String = "",
+        /** Per il consumo: carburante ([dev.opencarscan.obd.Fuel.key], "" = quello che dice l'auto), cilindrata in cm³, prezzo al litro. */
+        val fuel: String = "",
+        val cc: Double = 0.0,
+        val price: Double = 0.0,
+        /** Contachilometri: letto dall'auto quando lo da', se no scritto. */
+        val km: Double = 0.0,
+        val upkeep: List<Upkeep> = emptyList(),
     ) {
         /** Nome da mostrare: quello dato, se no marca e modello. */
         fun title(context: Context): String = name.ifBlank {
@@ -39,10 +46,13 @@ object Garage {
 
         fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("make", make).put("model", model)
             .put("year", year).put("vin", vin).put("obd", obdSource).put("obdName", obdName)
+            .put("fuel", fuel).put("cc", cc).put("price", price).put("km", km).put("upkeep", JSONArray().apply { upkeep.forEach { put(it.toJson()) } })
 
         companion object {
             fun fromJson(o: JSONObject) = Car(o.optString("id").ifEmpty { UUID.randomUUID().toString() }, o.optString("name"),
-                o.optString("make"), o.optString("model"), o.optInt("year"), o.optString("vin"), o.optString("obd"), o.optString("obdName"))
+                o.optString("make"), o.optString("model"), o.optInt("year"), o.optString("vin"), o.optString("obd"), o.optString("obdName"),
+                o.optString("fuel"), o.optDouble("cc", 0.0), o.optDouble("price", 0.0), o.optDouble("km", 0.0),
+                o.optJSONArray("upkeep")?.let { a -> List(a.length()) { Upkeep.fromJson(a.getJSONObject(it)) } }.orEmpty())
         }
     }
 

@@ -28,6 +28,8 @@ import dev.opencarscan.obd.ObdPicker
 import dev.opencarscan.obd.ObdPrefs
 import dev.opencarscan.obd.ObdSource
 import dev.opencarscan.obd.ObdUi
+import dev.opencarscan.obd.ObdUsb
+import dev.opencarscan.obd.Fuel
 import dev.opencarscan.obd.ObdVehicle
 import dev.opencarscan.obd.Vin
 
@@ -94,6 +96,7 @@ class SettingsActivity : Activity() {
         PhoneUi.row(look, R.drawable.ic_thermo, PhoneUi.CORAL, getString(R.string.temp_unit_title), Temperature.label(this)) {
             Temperature.choose(this) { build() }
         }
+        PhoneUi.row(look, R.drawable.ic_speed, PhoneUi.LAVENDER, getString(R.string.units_title), Units.label(this)) { Units.choose(this) { build() } }
         PhoneUi.addSection(page, look)
 
         val log = PhoneUi.section(this, getString(R.string.app_section_help))
@@ -153,6 +156,25 @@ class SettingsActivity : Activity() {
         if (car != null) {
             PhoneUi.row(box, R.drawable.ic_list, PhoneUi.GREY, getString(R.string.car_name), car.name.ifEmpty { getString(R.string.obd_not_chosen) }) { askName(car) }
             if (car.vin.isNotEmpty()) PhoneUi.row(box, R.drawable.ic_list, PhoneUi.GREY, getString(R.string.obd_vin_title), car.vin)
+            val fuels = Fuel.entries.map { getString(it.label) }
+            PhoneUi.row(box, R.drawable.ic_fuel, PhoneUi.AMBER, getString(R.string.car_fuel), Fuel.of(car.fuel)?.let { getString(it.label) } ?: getString(R.string.car_fuel_auto)) {
+                AlertDialog.Builder(this).setTitle(R.string.car_fuel).setItems((listOf(getString(R.string.car_fuel_auto)) + fuels).toTypedArray()) { _, i ->
+                    Garage.put(this, car.copy(fuel = Fuel.entries.getOrNull(i - 1)?.key.orEmpty()))
+                    build()
+                }.setNegativeButton(R.string.obd_cancel, null).show()
+            }
+            val gallon = if (Units.imperial) Units.LITRES_PER_GALLON else 1.0
+            val price = getString(R.string.car_price, getString(if (Units.imperial) R.string.unit_gallon else R.string.unit_litre))
+            fun number(title: String, now: Double, set: (Double) -> Garage.Car) = Forms.ask(this, title, listOf(Forms.Field(title, Forms.plain(now), Forms.NUMBER))) { v ->
+                Garage.put(this, set(Forms.number(v!![0]) ?: 0.0))
+                build()
+            }
+            PhoneUi.row(box, R.drawable.ic_settings, PhoneUi.AMBER, getString(R.string.car_cc), Forms.plain(car.cc).ifEmpty { "--" }) {
+                number(getString(R.string.car_cc), car.cc) { car.copy(cc = it) }
+            }
+            PhoneUi.row(box, R.drawable.ic_fuel, PhoneUi.AMBER, price, Forms.plain(car.price * gallon).ifEmpty { "--" }) {
+                number(price, car.price * gallon) { car.copy(price = it / gallon) }
+            }
             PhoneUi.row(box, R.drawable.ic_car, PhoneUi.GREY, getString(R.string.car_add)) { Garage.put(this, Garage.Car(), use = true); build() }
             PhoneUi.row(box, R.drawable.ic_car, PhoneUi.CORAL, getString(R.string.car_remove)) {
                 AlertDialog.Builder(this).setTitle(R.string.car_remove).setMessage(getString(R.string.car_remove_msg, car.title(this)))
@@ -260,6 +282,7 @@ class SettingsActivity : Activity() {
             ObdSource.Kind.BLUETOOTH -> "${ObdPrefs.sourceName(this).ifEmpty { source.address }} · ${source.address}"
             ObdSource.Kind.BLE -> "${ObdPrefs.sourceName(this).ifEmpty { source.address }} · BLE · ${source.address}"
             ObdSource.Kind.WIFI -> "Wi-Fi · ${source.address}"
+            ObdSource.Kind.USB -> "${ObdPrefs.sourceName(this)} · USB"
         }
     }
 
@@ -279,6 +302,7 @@ class SettingsActivity : Activity() {
             val kind = if (d.le) ObdSource.Kind.BLE else ObdSource.Kind.BLUETOOTH
             choices += Triple(ObdSource(kind, d.address), d.name, "${d.name}\n${d.address}${if (d.le) " · BLE" else ""}")
         }
+        ObdUsb.list(this).forEach { choices += Triple(ObdSource(ObdSource.Kind.USB, it.address), it.name, "${it.name}\nUSB") }
         choices += Triple(ObdSource(ObdSource.Kind.SIMULATOR), "", getString(R.string.obd_simulator_choice))
         choices += Triple(ObdSource.NONE, "", getString(R.string.obd_device_none))
         val current = ObdPrefs.source(this).key
@@ -287,7 +311,13 @@ class SettingsActivity : Activity() {
             .setSingleChoiceItems(choices.map { it.third }.toTypedArray(), choices.indexOfFirst { it.first?.key == current }) { d, which ->
                 d.dismiss()
                 val (source, name) = choices[which]
-                if (source == null) scanBle() else choose(source, name)
+                when {
+                    source == null -> scanBle()
+                    source.kind == ObdSource.Kind.USB -> ObdUsb.ask(this, source.address) { ok ->
+                        if (ok) choose(source, name) else Toast.makeText(this, R.string.usb_denied, Toast.LENGTH_LONG).show()
+                    }
+                    else -> choose(source, name)
+                }
             }
             .setNeutralButton(R.string.obd_pair_title) { _, _ -> openBluetoothSettings() }
             .setNegativeButton(R.string.obd_cancel, null)

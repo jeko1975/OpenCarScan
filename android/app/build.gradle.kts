@@ -47,6 +47,8 @@ dependencies {
     implementation("androidx.core:core:1.13.1")
     // Android Auto: modelli e superficie per il cruscotto. Apache-2.0.
     implementation("androidx.car.app:app:1.4.0")
+    // Cavi USB: chip FTDI, CH340, CP210x, PL2303 e CDC. MIT.
+    implementation("com.github.mik3y:usb-serial-for-android:3.9.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

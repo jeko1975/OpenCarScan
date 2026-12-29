@@ -96,4 +96,7 @@
     <string name="unit_gallon">Gallone</string>
     <string name="win_yes">an</string>
     <string name="win_no">aus</string>
+    <string name="usb_denied">Android hat den Zugriff auf den USB-Adapter nicht erlaubt</string>
+    <string name="rec_start_short">Aufnehmen</string>
+    <string name="rec_stop_short">● Stopp</string>
 </resources>

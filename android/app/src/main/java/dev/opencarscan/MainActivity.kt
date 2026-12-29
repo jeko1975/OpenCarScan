@@ -208,7 +208,7 @@ class MainActivity : Activity() {
             onClick?.let { f -> minimumWidth = minimumHeight; setOnClickListener { f() } }
             player.addView(this)
         }
-        play = text("⏸\uFE0E") { if (!Replay.playing && Replay.t >= r.ms) Replay.t = 0; Replay.playing = !Replay.playing; main.removeCallbacks(frame); frame.run() }
+        play = text("") { if (!Replay.playing && Replay.t >= r.ms) Replay.t = 0; Replay.playing = !Replay.playing; main.removeCallbacks(frame); frame.run() }
         seek = SeekBar(this).apply {
             max = (r.ms / 100).toInt()
             contentDescription = getString(R.string.rec_play)
@@ -325,8 +325,7 @@ class MainActivity : Activity() {
         Replay.rec?.let { r ->
             seek?.progress = (Replay.t / 100).toInt()
             time?.text = "${Units.clock(Replay.t)} / ${Units.clock(r.ms)}"
-            play?.text = if (Replay.playing) "⏸\uFE0E" else "▶\uFE0E"
-            play?.contentDescription = getString(if (Replay.playing) R.string.rec_pause else R.string.rec_play)
+            play?.showPlaying(Replay.playing)
         }
         cluster.update(s, when (s.status) {
             Obd.Status.CONNECTED -> null
@@ -504,4 +503,12 @@ class MainActivity : Activity() {
             }
             .show()
     }
+}
+
+/** Triangolo o due barre, disegnati: dei caratteri qualche telefono fa faccine colorate. */
+private fun TextView.showPlaying(on: Boolean) {
+    if (tag == on) return
+    tag = on
+    setCompoundDrawablesWithIntrinsicBounds(if (on) R.drawable.ic_pause else R.drawable.ic_play, 0, 0, 0)
+    contentDescription = context.getString(if (on) R.string.rec_pause else R.string.rec_play)
 }

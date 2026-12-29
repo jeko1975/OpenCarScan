@@ -19,8 +19,6 @@ With an ELM327 adapter in the car's OBD socket it shows the engine values and ex
 - **Built-in simulator**: try everything without a car.
 - English, Italian, French, German, Spanish; km or miles, °C or °F.
 
-The 0.1.0 download has the dashboards and the codes. Trips, charts, alerts, maintenance, terminal, mirrored dashboard, miles and USB on Android are in the sources and come with the next version.
-
 **Read-only.** The car only ever receives read requests. The one exception is clearing trouble codes, which you ask for, confirm twice, and can only do with the car standing still.
 
 > **First version, tested only with the simulator and a fake adapter.** Not yet with real adapters, USB cables or in a real car: if you try it, [tell us how it went](https://github.com/jeko1975/OpenCarScan/issues) and attach the OBD log the app can share.

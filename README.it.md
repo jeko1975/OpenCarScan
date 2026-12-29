@@ -19,8 +19,6 @@ Con un adattatore ELM327 nella presa OBD dell'auto mostra i valori del motore e 
 - **Simulatore** incluso: si prova tutto senza auto.
 - Italiano, inglese, francese, tedesco, spagnolo; km o miglia, °C o °F.
 
-La 0.1.0 da scaricare ha cruscotti e codici. Viaggi, grafici, avvisi, manutenzione, terminale, cruscotto allo specchio, miglia e USB su Android sono nei sorgenti e arrivano con la prossima versione.
-
 **Sola lettura.** Alla centralina arrivano solo richieste di lettura. L'unica eccezione è la cancellazione dei codici di errore, che chiedi tu, con due conferme e ad auto ferma.
 
 > **Prima versione, provata solo col simulatore e con un adattatore finto.** Con adattatori veri, cavi USB e in un'auto vera non ancora: se la provi, [racconta com'è andata](https://github.com/jeko1975/OpenCarScan/issues), allegando il registro OBD che l'app può condividere.

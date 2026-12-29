@@ -214,6 +214,8 @@ class ToolsActivity : Activity() {
             for (i in all) PhoneUi.row(s, R.drawable.ic_car, if (i.rec.newCodes > 0) PhoneUi.CORAL else PhoneUi.GREEN, dates.format(Date(i.rec.start)) + if (i.keep) " ★" else "",
                 listOfNotNull(getString(R.string.rec_sim).takeIf { i.rec.car == Recorder.SIM }, Units.lasting(i.rec.ms / 1000.0), Units.far(i.trip.km), i.trip.per100?.let(Units::use),
                     i.cost?.let(::price), i.rec.newCodes.takeIf { it > 0 }?.let { "${getString(R.string.rec_codes)}: $it" }).joinToString(" · ")) { trip = i; open(Page.TRIP) }
+            // Senza titolo le due schede si toccherebbero.
+            if (all.isNotEmpty() && real.size <= 1) list.addView(View(this), LinearLayout.LayoutParams(1, dp(this, 12)))
             PhoneUi.addSection(list, s)
         }
     }.start()

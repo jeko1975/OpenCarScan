@@ -4,19 +4,26 @@
 
 <p align="center"><a href="https://github.com/jeko1975/OpenCarScan/releases/latest"><b>Download for Android and Windows</b></a></p>
 
-<p align="center"><img src="docs/windows.png" width="800" alt="OpenCarScan on Windows: dashboard with a yellow rev counter, live values and explained trouble codes"></p>
+<p align="center"><img src="docs/demo/opencarscan-demo.webp" width="800" alt="Demo: dashboard, trouble codes, styles, charts, trips, alerts, Android Auto and phone"><br><a href="https://github.com/jeko1975/OpenCarScan/raw/main/docs/demo/opencarscan-demo.mp4">Download the video</a> (MP4, no sound)</p>
 
 With an ELM327 adapter in the car's OBD socket it shows the engine values and explains why the warning light is on.
 
 - **Trouble codes explained**: stored, pending and permanent, the values saved when the fault happened, emission readiness checks and the control unit's own tests.
 - **26 animated dashboards**, ten of them inspired by famous cars, on the phone, in the car and on the PC.
-- **Bluetooth, Bluetooth LE and Wi-Fi adapters**; USB too on Windows.
+- **Every standard value** we could find a verified formula for, more than 140, plus the consumption right now.
+- **Trips**: record every value with its time, then see distance, times, fuel, cost and 0 to 100 km/h, play the trip back on the dashboard, or export it as CSV.
+- **Charts** of up to six values, live or from a recording.
+- **Alerts**: a sound and a message when a value goes past the limits you choose or a new trouble code appears.
+- **Maintenance** by distance or time, a **read-only terminal**, and the **dashboard mirrored** to be reflected in the windscreen at night.
+- **Bluetooth, Bluetooth LE, Wi-Fi and USB adapters**; on Android, USB needs an OTG cable.
 - **Built-in simulator**: try everything without a car.
-- English, Italian, French, German, Spanish; °C or °F.
+- English, Italian, French, German, Spanish; km or miles, °C or °F.
+
+The 0.1.0 download has the dashboards and the codes. Trips, charts, alerts, maintenance, terminal, mirrored dashboard, miles and USB on Android are in the sources and come with the next version.
 
 **Read-only.** The car only ever receives read requests. The one exception is clearing trouble codes, which you ask for, confirm twice, and can only do with the car standing still.
 
-> **First version, tested only with the simulator and a fake adapter.** Not yet with real adapters or in a real car: if you try it, [tell us how it went](https://github.com/jeko1975/OpenCarScan/issues) and attach the OBD log the app can share.
+> **First version, tested only with the simulator and a fake adapter.** Not yet with real adapters, USB cables or in a real car: if you try it, [tell us how it went](https://github.com/jeko1975/OpenCarScan/issues) and attach the OBD log the app can share.
 
 ## The dashboards
 
@@ -30,7 +37,11 @@ Stuttgart, Maranello, Turin, Oxford, Munich, Dearborn, Kentucky, Suzuka, Paris a
 
 <img src="docs/auto.png" width="640" alt="The dashboard on the Android Auto screen, with the Codes, Values and Style buttons">
 
-Android 8 or later. Pick the adapter from the gear icon; in the car open OpenCarScan and the dashboard fills the screen, with *Codes*, *Values* and *Style* buttons.
+Android 8 or later. Pick the adapter from the gear icon; in the car open OpenCarScan and the dashboard fills the screen, with *Codes*, *Values*, *Style* and *Record* buttons.
+
+<img src="docs/strumenti.png" height="400" alt="The tools on the phone, and a recorded trip with its charts">
+
+The chart icon opens the tools; tap a value to see its chart. Recordings stay on the device and are the same file on Android and Windows.
 
 Android Auto hides apps that do not come from the Play Store. To see it: Android Auto settings → tap *Version* ten times → ⋮ → *Developer
 settings* → *Unknown sources*, then enable it in *Customize launcher*. On some phones this is not enough: `tools/installa.ps1` installs it from the PC declaring the Play Store as its source.
@@ -40,6 +51,8 @@ With a Wi-Fi adapter the phone joins the adapter's own network: use Android Auto
 Build with `android/build.ps1` (JDK 21, Android SDK 35, Gradle 8.14), or `gradle assembleDebug` inside `android`.
 
 ## Windows
+
+<img src="docs/windows.png" width="800" alt="OpenCarScan on Windows: dashboard with a yellow rev counter, live values and explained trouble codes">
 
 A single file, `OpenCarScan.exe`, nothing to install: Windows 10 or 11 with WebView2, which is already there. USB and classic Bluetooth adapters
 show up as COM ports (pair Bluetooth ones in Windows first), Bluetooth LE ones are found by the program, Wi-Fi ones are reached by address. Settings are kept in
@@ -72,4 +85,4 @@ No statistics and no server of ours. The VIN stays on the device. Only the name 
 | `branding/` | Logo and icons; `genera.py` draws them all |
 
 The OBD part was born inside [OpenBoxAuto](https://github.com/jeko1975/OpenBoxAuto). Licence: [GPL-3.0](LICENSE); the sources of the codes are in
-[NOTICE-dtc.txt](android/app/src/main/resources/dev/opencarscan/obd/NOTICE-dtc.txt). OpenCarScan is not affiliated with any car or adapter maker: names and trademarks belong to their owners.
+[NOTICE-dtc.txt](android/app/src/main/resources/dev/opencarscan/obd/NOTICE-dtc.txt). USB on Android uses [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android) (MIT). OpenCarScan is not affiliated with any car or adapter maker: names and trademarks belong to their owners.

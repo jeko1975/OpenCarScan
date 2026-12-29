@@ -206,8 +206,8 @@ class ToolsActivity : Activity() {
         runOnUiThread {
             if (isDestroyed || now != Page.TRIPS) return@runOnUiThread
             list.removeAllViews()
-            val s = PhoneUi.section(this, if (all.isEmpty()) getString(R.string.rec_none) else getString(R.string.rec_total))
             val real = all.filter { it.rec.car != Recorder.SIM }
+            val s = PhoneUi.section(this, if (all.isEmpty()) getString(R.string.rec_none) else if (real.size > 1) getString(R.string.rec_total) else null)
             if (real.size > 1) PhoneUi.row(s, R.drawable.ic_fuel, PhoneUi.AMBER, listOfNotNull(Units.far(real.sumOf { it.trip.km }), Units.lasting(real.sumOf { it.trip.moving })).joinToString(" · "),
                 listOfNotNull(real.mapNotNull { it.trip.litres }.takeIf { it.isNotEmpty() }?.let { Units.volume(it.sum()) },
                     real.mapNotNull { it.cost }.takeIf { it.isNotEmpty() }?.let { "${getString(R.string.trip_cost)} ${price(it.sum())}" }).joinToString(" · "))

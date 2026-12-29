@@ -4,19 +4,26 @@
 
 <p align="center"><a href="https://github.com/jeko1975/OpenCarScan/releases/latest"><b>Scarica per Android e Windows</b></a></p>
 
-<p align="center"><img src="docs/windows-it.png" width="800" alt="OpenCarScan su Windows: cruscotto col contagiri giallo, valori dell'auto e codici di errore spiegati"></p>
+<p align="center"><img src="docs/demo/opencarscan-demo.webp" width="800" alt="Dimostrazione: cruscotto, codici di errore, stili, grafici, viaggi, avvisi, Android Auto e telefono"><br><a href="https://github.com/jeko1975/OpenCarScan/raw/main/docs/demo/opencarscan-demo.mp4">Scarica il video</a> (MP4, senza audio, testi in inglese)</p>
 
 Con un adattatore ELM327 nella presa OBD dell'auto mostra i valori del motore e spiega perché è accesa la spia.
 
 - **Codici di errore spiegati** in italiano: memorizzati, in attesa e permanenti, i valori salvati al momento del guasto, i controlli sulle emissioni e i test interni della centralina.
 - **26 cruscotti animati**, dieci ispirati ad auto famose, sul telefono, in auto e sul PC.
-- **Adattatori** Bluetooth, Bluetooth LE e Wi-Fi; su Windows anche USB.
+- **Tutti i valori standard** di cui abbiamo trovato una formula verificata, più di 140, e il consumo del momento.
+- **Viaggi**: registra ogni valore col suo orario, poi mostra strada, tempi, carburante, costo e 0-100 km/h, rivede il viaggio sul cruscotto o lo esporta in CSV.
+- **Grafici** fino a sei valori, dal vivo o da una registrazione.
+- **Avvisi**: un suono e un messaggio quando un valore supera i limiti che scegli o compare un codice nuovo.
+- **Manutenzione** a chilometri o a tempo, **terminale di sola lettura** e **cruscotto allo specchio** da riflettere di notte nel parabrezza.
+- **Adattatori** Bluetooth, Bluetooth LE, Wi-Fi e USB; su Android l'USB vuole un cavo OTG.
 - **Simulatore** incluso: si prova tutto senza auto.
-- Italiano, inglese, francese, tedesco, spagnolo; °C o °F.
+- Italiano, inglese, francese, tedesco, spagnolo; km o miglia, °C o °F.
+
+La 0.1.0 da scaricare ha cruscotti e codici. Viaggi, grafici, avvisi, manutenzione, terminale, cruscotto allo specchio, miglia e USB su Android sono nei sorgenti e arrivano con la prossima versione.
 
 **Sola lettura.** Alla centralina arrivano solo richieste di lettura. L'unica eccezione è la cancellazione dei codici di errore, che chiedi tu, con due conferme e ad auto ferma.
 
-> **Prima versione, provata solo col simulatore e con un adattatore finto.** Con adattatori veri e in un'auto vera non ancora: se la provi, [racconta com'è andata](https://github.com/jeko1975/OpenCarScan/issues), allegando il registro OBD che l'app può condividere.
+> **Prima versione, provata solo col simulatore e con un adattatore finto.** Con adattatori veri, cavi USB e in un'auto vera non ancora: se la provi, [racconta com'è andata](https://github.com/jeko1975/OpenCarScan/issues), allegando il registro OBD che l'app può condividere.
 
 ## I cruscotti
 
@@ -30,7 +37,11 @@ Stoccarda, Maranello, Torino, Oxford, Monaco, Dearborn, Kentucky, Suzuka, Parigi
 
 <img src="docs/auto.png" width="640" alt="Il cruscotto sullo schermo di Android Auto, coi tasti Codici, Valori e Stile">
 
-Da Android 8. Si sceglie l'adattatore dall'ingranaggio; sull'auto si apre OpenCarScan e il cruscotto occupa lo schermo, coi tasti *Codici*, *Valori* e *Stile*.
+Da Android 8. Si sceglie l'adattatore dall'ingranaggio; sull'auto si apre OpenCarScan e il cruscotto occupa lo schermo, coi tasti *Codici*, *Valori*, *Stile* e *Registra*.
+
+<img src="docs/strumenti.png" height="400" alt="Gli strumenti sul telefono e un viaggio registrato coi suoi grafici">
+
+L'icona del grafico apre gli strumenti; toccando un valore si vede il suo grafico. Le registrazioni restano sul dispositivo e sono lo stesso file su Android e Windows.
 
 Android Auto nasconde le app che non vengono dal Play Store. Per vederla: impostazioni di Android Auto → dieci tocchi su *Versione* → ⋮ →
 *Impostazioni sviluppatore* → *Origini sconosciute*, poi accenderla in *Personalizza Avvio app*. Su certi telefoni non basta: `tools/installa.ps1` la installa dal PC dichiarando il Play Store come provenienza.
@@ -40,6 +51,8 @@ Con un adattatore Wi-Fi il telefono sta sulla rete dell'adattatore: usa Android 
 Si compila con `android/build.ps1` (JDK 21, Android SDK 35, Gradle 8.14), oppure con `gradle assembleDebug` dentro `android`.
 
 ## Windows
+
+<img src="docs/windows-it.png" width="800" alt="OpenCarScan su Windows: cruscotto col contagiri giallo, valori dell'auto e codici di errore spiegati">
 
 Un file solo, `OpenCarScan.exe`, niente da installare: Windows 10 o 11 con WebView2, che c'è già. Gli adattatori USB e Bluetooth classico si
 vedono come porte COM (quelli Bluetooth vanno prima associati in Windows), quelli Bluetooth LE si cercano dal programma, quelli Wi-Fi si raggiungono per indirizzo. Le impostazioni stanno in
@@ -72,4 +85,4 @@ Nessuna statistica e nessun nostro server. Il telaio (VIN) resta sul dispositivo
 | `branding/` | Logo e icone; li disegna tutti `genera.py` |
 
 La parte OBD è nata dentro [OpenBoxAuto](https://github.com/jeko1975/OpenBoxAuto). Licenza: [GPL-3.0](LICENSE); le fonti dei codici sono in
-[NOTICE-dtc.txt](android/app/src/main/resources/dev/opencarscan/obd/NOTICE-dtc.txt). OpenCarScan non è legato a nessun costruttore di auto o di adattatori: nomi e marchi sono dei rispettivi proprietari.
+[NOTICE-dtc.txt](android/app/src/main/resources/dev/opencarscan/obd/NOTICE-dtc.txt). L'USB su Android usa [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android) (MIT). OpenCarScan non è legato a nessun costruttore di auto o di adattatori: nomi e marchi sono dei rispettivi proprietari.

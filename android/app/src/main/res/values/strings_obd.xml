@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scheda OBD e adattatore ELM327 (obd/, ObdSettingsActivity, car/ObdCard). -->
+<resources>
+    <string name="obd_simulator">Simulator</string>
+    <string name="obd_simulator_choice">Simulator (test without an adapter)</string>
+    <string name="obd_pid_speed">Speed</string>
+    <string name="obd_pid_rpm">Engine speed</string>
+    <string name="obd_pid_coolant">Coolant</string>
+    <string name="obd_pid_load">Engine load</string>
+    <string name="obd_pid_fuel">Fuel level</string>
+    <string name="obd_pid_voltage">Module voltage</string>
+    <string name="obd_pid_intake">Intake air</string>
+    <string name="obd_unit_kmh" translatable="false">km/h</string>
+    <string name="obd_unit_rpm">rpm</string>
+    <string name="obd_unit_percent" translatable="false">%</string>
+    <string name="obd_unit_volt" translatable="false">V</string>
+    <string name="obd_unit_kpa" translatable="false">kPa</string>
+    <string name="obd_status_idle">Not connected</string>
+    <string name="obd_status_not_set">No adapter chosen</string>
+    <string name="obd_status_no_permission">Bluetooth permission needed</string>
+    <string name="obd_status_bt_off">Bluetooth is off</string>
+    <string name="obd_status_connecting">Connecting to %1$s…</string>
+    <string name="obd_status_searching">Adapter ready, looking for the car…</string>
+    <string name="obd_status_connected">Connected · %1$s</string>
+    <string name="obd_status_no_car">The car doesn\'t answer (ignition on?)</string>
+    <string name="obd_status_error">Adapter not reachable, retrying…</string>
+    <string name="obd_hint_choose_phone">Choose the OBD adapter in OpenCarScan on the phone</string>
+    <string name="obd_hint_permission">Allow Bluetooth in OpenCarScan on the phone</string>
+    <string name="obd_details_values">Values</string>
+    <string name="obd_values_wait">Shown once the car answers</string>
+    <string name="obd_mil">Check engine light</string>
+    <string name="obd_mil_on">On</string>
+    <string name="obd_mil_off">Off</string>
+    <string name="obd_dtc_none">No stored codes</string>
+    <string name="obd_dtc_reading">Reading…</string>
+    <string name="obd_dtc_wait">Read once the adapter is connected</string>
+    <string name="obd_dtc_failed">Couldn\'t read the codes</string>
+    <string name="obd_dtc_reread">Read again</string>
+    <string name="obd_protocol">Protocol %1$s</string>
+    <string name="obd_save">Save</string>
+    <string name="obd_cancel">Cancel</string>
+    <string name="obd_section_adapter">Adapter</string>
+    <string name="obd_section_status">Status</string>
+    <string name="obd_device_title">Adapter</string>
+    <string name="obd_device_none">None</string>
+    <string name="obd_device_choose">Choose the OBD adapter</string>
+    <string name="obd_ble_scan">Search for Bluetooth LE adapters…</string>
+    <string name="obd_ble_scanning">Searching for Bluetooth LE adapters…</string>
+    <string name="obd_ble_found">Bluetooth LE devices nearby</string>
+    <string name="obd_ble_none_found">No Bluetooth LE adapter found</string>
+    <string name="obd_ble_none_hint">Plug the adapter into the OBD port, switch on the ignition and try again</string>
+    <string name="obd_ble_location_off">Searching for Bluetooth LE devices needs Location turned on</string>
+    <string name="obd_ble_scan_permission">Permission for nearby devices needed to search for the adapter</string>
+    <string name="obd_type_value">Classic Bluetooth (SPP), Bluetooth LE (for example Veepeak OBDCheck BLE+) or Wi-Fi.</string>
+    <string name="obd_pair_title">Pair an adapter</string>
+    <string name="obd_pair_sub">Classic Bluetooth adapters only, in the Bluetooth settings (PIN usually 1234 or 0000). Bluetooth LE adapters are found with Adapter → Search.</string>
+    <string name="obd_vehicle">Car: %s</string>
+    <string name="obd_section_car">Car</string>
+    <string name="obd_make_title">Make</string>
+    <string name="obd_model_title">Model</string>
+    <string name="obd_year_title">Year</string>
+    <string name="obd_vin_title">Vehicle identification number (VIN)</string>
+    <string name="obd_not_chosen">Not chosen</string>
+    <string name="obd_from_vin">From the VIN: %s</string>
+    <string name="obd_search_hint">Search…</string>
+    <string name="obd_use_typed">Use “%s”</string>
+    <string name="obd_year_unknown">Don\'t know</string>
+    <string name="obd_models_loading">Looking up models online…</string>
+    <string name="obd_make_none">None (use the VIN)</string>
+    <string name="obd_model_none">None</string>
+</resources>

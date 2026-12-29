@@ -1,0 +1,73 @@
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="branding/logo-scuro.svg"><img src="branding/logo.svg" width="420" alt="OpenCarScan"></picture></p>
+
+<p align="center"><b>OBD-II dashboard and diagnostics for Android, Android Auto and Windows.</b> Free, no ads, no account. · <a href="README.it.md">Italiano</a></p>
+
+<p align="center"><img src="docs/windows.png" width="800" alt="OpenCarScan on Windows: dashboard with a yellow rev counter, live values and explained trouble codes"></p>
+
+With an ELM327 adapter in the car's OBD socket it shows the engine values and explains why the warning light is on.
+
+- **Trouble codes explained**: stored, pending and permanent, the values saved when the fault happened, emission readiness checks and the control unit's own tests.
+- **26 animated dashboards**, ten of them inspired by famous cars, on the phone, in the car and on the PC.
+- **Bluetooth, Bluetooth LE and Wi-Fi adapters**; USB too on Windows.
+- **Built-in simulator**: try everything without a car.
+- English, Italian, French, German, Spanish; °C or °F.
+
+**Read-only.** The car only ever receives read requests. The one exception is clearing trouble codes, which you ask for, confirm twice, and can only do with the car standing still.
+
+> **First version, tested only with the simulator and a fake adapter.** Not yet with real adapters or in a real car: if you try it, [tell us how it went](https://github.com/jeko1975/OpenCarScan/issues) and attach the OBD log the app can share.
+
+## The dashboards
+
+<img src="docs/stili.png" width="800" alt="The 26 dashboard styles">
+
+Stuttgart, Maranello, Turin, Oxford, Munich, Dearborn, Kentucky, Suzuka, Paris and Chivasso recall famous cars, with no maker's logos or artwork.
+
+## Android and Android Auto
+
+<img src="docs/telefono.png" height="400" alt="OpenCarScan on the phone: walnut dashboard with live values, trouble codes, style picker">
+
+<img src="docs/auto.png" width="640" alt="The dashboard on the Android Auto screen, with the Codes, Values and Style buttons">
+
+Android 8 or later. Pick the adapter from the gear icon; in the car open OpenCarScan and the dashboard fills the screen, with *Codes*, *Values* and *Style* buttons.
+
+Android Auto hides apps that do not come from the Play Store. To see it: Android Auto settings → tap *Version* ten times → ⋮ → *Developer
+settings* → *Unknown sources*, then enable it in *Customize launcher*. On some phones this is not enough: `tools/installa.ps1` installs it from the PC declaring the Play Store as its source.
+
+With a Wi-Fi adapter the phone joins the adapter's own network: use Android Auto over the cable.
+
+Build with `android/build.ps1` (JDK 21, Android SDK 35, Gradle 8.14), or `gradle assembleDebug` inside `android`.
+
+## Windows
+
+A single file, `OpenCarScan.exe`, nothing to install: Windows 10 or 11 with WebView2, which is already there. USB and classic Bluetooth adapters
+show up as COM ports (pair Bluetooth ones in Windows first), Bluetooth LE ones are found by the program, Wi-Fi ones are reached by address. Settings are kept in
+`%LOCALAPPDATA%\OpenCarScan`. The program is not signed: SmartScreen may warn the first time.
+
+Build with `windows/build.ps1` (Python 3.14). The window is a page the program serves to itself on `127.0.0.1`, behind a random key.
+
+## What it knows about codes
+
+- The most common standard P0, P2, P3, B, C and U codes are explained; the others at least name the system involved.
+- 2,146 maker-specific P1 codes are recognised in 16 lists, chosen by the make of the car. We found no free lists for Fiat, Renault, Geely and pre-PSA Opel.
+- On Peugeot, Citroën, DS and recent Opel it also tries to read the engine control unit's codes that are outside standard OBD. Never tried on a car.
+
+A code names the part involved, not the cause: have it checked before replacing anything.
+
+## Privacy
+
+No statistics and no server of ours. The VIN stays on the device. Only the name of the make goes online, to the public US database
+[vPIC](https://vpic.nhtsa.dot.gov/) when you choose the model, and a web search for a code when you ask for one, which opens in the browser.
+
+## Folders
+
+| Folder | |
+|---|---|
+| `android/` | The Android app (Kotlin) |
+| `windows/` | The Windows app (Python, WebView2) and its tests |
+| `tools/stili.py` | The dashboards: drawn here once for every version |
+| `tools/codici.py` | The list of maker-specific codes |
+| `tools/comuni.py` | Takes texts, values and descriptions from the Android sources for Windows, so they stay the same |
+| `branding/` | Logo and icons; `genera.py` draws them all |
+
+The OBD part was born inside [OpenBoxAuto](https://github.com/jeko1975/OpenBoxAuto). Licence: [GPL-3.0](LICENSE); the sources of the codes are in
+[NOTICE-dtc.txt](android/app/src/main/resources/dev/opencarscan/obd/NOTICE-dtc.txt). OpenCarScan is not affiliated with any car or adapter maker: names and trademarks belong to their owners.

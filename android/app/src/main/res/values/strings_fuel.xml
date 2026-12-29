@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scheda Consumi del cruscotto (obd/Fuel.kt, car/FuelCard.kt) e consumi nel garage. -->
+<resources>
+    <string name="fuel_unit_lh" translatable="false">l/h</string>
+    <string name="fuel_unit_gs" translatable="false">g/s</string>
+    <string name="fuel_unit_lambda" translatable="false">λ</string>
+    <string name="fuel_pid_rate">Fuel rate</string>
+    <string name="fuel_pid_maf">Air flow (MAF)</string>
+    <string name="fuel_pid_lambda">Commanded lambda</string>
+</resources>

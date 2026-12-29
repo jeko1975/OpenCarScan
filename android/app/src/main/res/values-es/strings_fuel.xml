@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scheda Consumi del cruscotto (obd/Fuel.kt, car/FuelCard.kt) e consumi nel garage. -->
+<resources>
+    <string name="fuel_pid_rate">Caudal de combustible</string>
+    <string name="fuel_pid_maf">Caudal de aire (MAF)</string>
+    <string name="fuel_pid_lambda">Lambda solicitado</string>
+</resources>

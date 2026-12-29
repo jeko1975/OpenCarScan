@@ -1,0 +1,73 @@
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="branding/logo-scuro.svg"><img src="branding/logo.svg" width="420" alt="OpenCarScan"></picture></p>
+
+<p align="center"><b>Cruscotto e diagnosi OBD-II per Android, Android Auto e Windows.</b> Gratis, senza pubblicità né account. · <a href="README.md">English</a></p>
+
+<p align="center"><img src="docs/windows-it.png" width="800" alt="OpenCarScan su Windows: cruscotto col contagiri giallo, valori dell'auto e codici di errore spiegati"></p>
+
+Con un adattatore ELM327 nella presa OBD dell'auto mostra i valori del motore e spiega perché è accesa la spia.
+
+- **Codici di errore spiegati** in italiano: memorizzati, in attesa e permanenti, i valori salvati al momento del guasto, i controlli sulle emissioni e i test interni della centralina.
+- **26 cruscotti animati**, dieci ispirati ad auto famose, sul telefono, in auto e sul PC.
+- **Adattatori** Bluetooth, Bluetooth LE e Wi-Fi; su Windows anche USB.
+- **Simulatore** incluso: si prova tutto senza auto.
+- Italiano, inglese, francese, tedesco, spagnolo; °C o °F.
+
+**Sola lettura.** Alla centralina arrivano solo richieste di lettura. L'unica eccezione è la cancellazione dei codici di errore, che chiedi tu, con due conferme e ad auto ferma.
+
+> **Prima versione, provata solo col simulatore e con un adattatore finto.** Con adattatori veri e in un'auto vera non ancora: se la provi, [racconta com'è andata](https://github.com/jeko1975/OpenCarScan/issues), allegando il registro OBD che l'app può condividere.
+
+## I cruscotti
+
+<img src="docs/stili.png" width="800" alt="I 26 stili del cruscotto">
+
+Stoccarda, Maranello, Torino, Oxford, Monaco, Dearborn, Kentucky, Suzuka, Parigi e Chivasso ricordano auto famose, senza marchi né disegni dei costruttori.
+
+## Android e Android Auto
+
+<img src="docs/telefono.png" height="400" alt="OpenCarScan sul telefono: cruscotto in radica con i valori, codici di errore, scelta dello stile">
+
+<img src="docs/auto.png" width="640" alt="Il cruscotto sullo schermo di Android Auto, coi tasti Codici, Valori e Stile">
+
+Da Android 8. Si sceglie l'adattatore dall'ingranaggio; sull'auto si apre OpenCarScan e il cruscotto occupa lo schermo, coi tasti *Codici*, *Valori* e *Stile*.
+
+Android Auto nasconde le app che non vengono dal Play Store. Per vederla: impostazioni di Android Auto → dieci tocchi su *Versione* → ⋮ →
+*Impostazioni sviluppatore* → *Origini sconosciute*, poi accenderla in *Personalizza Avvio app*. Su certi telefoni non basta: `tools/installa.ps1` la installa dal PC dichiarando il Play Store come provenienza.
+
+Con un adattatore Wi-Fi il telefono sta sulla rete dell'adattatore: usa Android Auto col cavo.
+
+Si compila con `android/build.ps1` (JDK 21, Android SDK 35, Gradle 8.14), oppure con `gradle assembleDebug` dentro `android`.
+
+## Windows
+
+Un file solo, `OpenCarScan.exe`, niente da installare: Windows 10 o 11 con WebView2, che c'è già. Gli adattatori USB e Bluetooth classico si
+vedono come porte COM (quelli Bluetooth vanno prima associati in Windows), quelli Bluetooth LE si cercano dal programma, quelli Wi-Fi si raggiungono per indirizzo. Le impostazioni stanno in
+`%LOCALAPPDATA%\OpenCarScan`. Il programma non è firmato: al primo avvio SmartScreen può avvisare.
+
+Si compila con `windows/build.ps1` (Python 3.14). La finestra è una pagina che il programma serve a se stesso su `127.0.0.1`, dietro una chiave casuale.
+
+## Cosa sa dei codici
+
+- I codici standard P0, P2, P3, B, C e U più comuni sono spiegati; gli altri dicono almeno il sistema interessato.
+- 2.146 codici P1 dei costruttori sono riconosciuti in 16 elenchi, scelti con la marca dell'auto. Per Fiat, Renault, Geely e le Opel prima di PSA non abbiamo trovato elenchi liberi.
+- Su Peugeot, Citroën, DS e Opel recenti prova a leggere anche i codici della centralina motore fuori dallo standard OBD. Mai provato su un'auto.
+
+Un codice dice la parte interessata, non la causa: prima di cambiare un pezzo, falla controllare.
+
+## Riservatezza
+
+Nessuna statistica e nessun nostro server. Il telaio (VIN) resta sul dispositivo. In rete va solo il nome della marca, al database pubblico americano
+[vPIC](https://vpic.nhtsa.dot.gov/) quando scegli il modello, e la ricerca di un codice quando la chiedi tu, che si apre nel browser.
+
+## Cartelle
+
+| Cartella | |
+|---|---|
+| `android/` | L'app Android (Kotlin) |
+| `windows/` | L'app Windows (Python, WebView2) e le sue prove |
+| `tools/stili.py` | I cruscotti: si disegnano qui, una volta per tutte le versioni |
+| `tools/codici.py` | L'elenco dei codici dei costruttori |
+| `tools/comuni.py` | Prende testi, valori e descrizioni dai sorgenti Android per Windows, così restano uguali |
+| `branding/` | Logo e icone; li disegna tutti `genera.py` |
+
+La parte OBD è nata dentro [OpenBoxAuto](https://github.com/jeko1975/OpenBoxAuto). Licenza: [GPL-3.0](LICENSE); le fonti dei codici sono in
+[NOTICE-dtc.txt](android/app/src/main/resources/dev/opencarscan/obd/NOTICE-dtc.txt). OpenCarScan non è legato a nessun costruttore di auto o di adattatori: nomi e marchi sono dei rispettivi proprietari.

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Schermate del telefono e di Android Auto. -->
+<resources>
+    <string name="app_hint_choose">Aucun adaptateur choisi. Touchez ici pour en choisir un ou essayer le simulateur.</string>
+    <string name="app_codes">Codes</string>
+    <string name="app_codes_title">Codes défaut</string>
+    <string name="app_style">Style</string>
+    <string name="app_more_on_phone">%1$d de plus sur le téléphone</string>
+    <string name="app_section_look">Apparence</string>
+    <string name="app_section_help">En cas de problème</string>
+    <string name="app_about">OpenCarScan %1$s · logiciel libre, licence GPL-3.0. Sans lien avec un constructeur automobile ou un fabricant d\'adaptateurs. Un code défaut indique la pièce concernée, pas la cause : avant de remplacer quoi que ce soit, faites contrôler.</string>
+    <string name="car_unnamed">Voiture sans nom</string>
+    <string name="car_name">Nom</string>
+    <string name="car_switch">Changer de voiture</string>
+    <string name="car_add">Ajouter une autre voiture</string>
+    <string name="car_remove">Retirer cette voiture</string>
+    <string name="car_remove_msg">%1$s : la marque, le modèle, le numéro de série et l\'adaptateur seront oubliés.</string>
+    <string name="car_remove_go">Retirer</string>
+    <string name="obd_dash_eighties">Années 80</string>
+    <string name="obd_dash_eighties_hint">Scanner rouge, barres animées et boutons lumineux</string>
+    <string name="obd_dash_style_title">Style du tableau de bord</string>
+    <string name="obd_settings_title">Adaptateur et réglages</string>
+    <string name="obd_settings_hint">Branchez un adaptateur ELM327 sur la prise OBD de la voiture et mettez le contact. OpenCarScan ne fait que lire ; il n\'écrit que lorsque vous demandez d\'effacer les codes. L\'adaptateur reste connecté tant que l\'application est ouverte sur le téléphone ou sur Android Auto.</string>
+    <string name="obd_wifi_limits">Adaptateurs Wi-Fi : le téléphone doit rejoindre le réseau de l\'adaptateur, généralement sans Internet ; seul OpenCarScan l\'utilise, le reste garde les données mobiles. Android Auto sans fil utilise aussi le Wi-Fi, et un téléphone reste en général sur un seul réseau : avec un adaptateur Wi-Fi, utilisez Android Auto par câble. Essayé uniquement avec un adaptateur simulé.</string>
+    <string name="obd_wifi_help_ok">Tout fonctionne.</string>
+    <string name="obd_car_hint">La marque et le modèle donnent un sens aux codes du constructeur, qui changent d\'une marque à l\'autre, et s\'ajoutent à la recherche d\'un code en ligne. Si vous ne les choisissez pas, ceux du numéro de série sont utilisés ; ce numéro reste sur le téléphone.</string>
+    <string name="obd_pid_catalyst">Température du catalyseur</string>
+</resources>

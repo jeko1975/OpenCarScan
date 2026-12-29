@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Schermate del telefono e di Android Auto. -->
+<resources>
+    <string name="app_hint_choose">Ningún adaptador elegido. Toca aquí para elegir uno o probar el simulador.</string>
+    <string name="app_codes">Códigos</string>
+    <string name="app_codes_title">Códigos de avería</string>
+    <string name="app_style">Estilo</string>
+    <string name="app_more_on_phone">%1$d más en el móvil</string>
+    <string name="app_section_look">Aspecto</string>
+    <string name="app_section_help">Si algo no va bien</string>
+    <string name="app_about">OpenCarScan %1$s · software libre, licencia GPL-3.0. Sin relación con ningún fabricante de coches o adaptadores. Un código de avería indica la pieza afectada, no la causa: antes de cambiar nada, haz que la revisen.</string>
+    <string name="car_unnamed">Coche sin nombre</string>
+    <string name="car_name">Nombre</string>
+    <string name="car_switch">Cambiar de coche</string>
+    <string name="car_add">Añadir otro coche</string>
+    <string name="car_remove">Quitar este coche</string>
+    <string name="car_remove_msg">%1$s: se olvidan la marca, el modelo, el bastidor y el adaptador.</string>
+    <string name="car_remove_go">Quitar</string>
+    <string name="obd_dash_eighties">Años 80</string>
+    <string name="obd_dash_eighties_hint">Escáner rojo, barras en movimiento y botones luminosos</string>
+    <string name="obd_dash_style_title">Estilo del cuadro</string>
+    <string name="obd_settings_title">Adaptador y ajustes</string>
+    <string name="obd_settings_hint">Conecta un adaptador ELM327 a la toma OBD del coche y da el contacto. OpenCarScan solo lee; escribe en un único caso, cuando pides borrar los códigos. El adaptador sigue conectado mientras la app está abierta en el móvil o en Android Auto.</string>
+    <string name="obd_wifi_limits">Adaptadores Wi-Fi: el móvil debe conectarse a la red del adaptador, normalmente sin Internet; solo la usa OpenCarScan, el resto sigue con los datos móviles. Android Auto inalámbrico también usa el Wi-Fi, y un móvil suele estar en una sola red: con un adaptador Wi-Fi usa Android Auto por cable. Probado solo con un adaptador simulado.</string>
+    <string name="obd_wifi_help_ok">Todo funciona.</string>
+    <string name="obd_car_hint">La marca y el modelo dan sentido a los códigos del fabricante, que cambian de una marca a otra, y se añaden al buscar un código en internet. Si no los eliges se usan los leídos del bastidor, que no sale del móvil.</string>
+    <string name="obd_pid_catalyst">Temperatura del catalizador</string>
+</resources>

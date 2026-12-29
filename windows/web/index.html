@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>OpenCarScan</title>
+<link rel="icon" href="icona.svg">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header>
+  <img src="icona.svg" alt="">
+  <div id="link" role="status"><b id="status"></b><small id="detail"></small></div>
+  <button id="style"></button>
+  <button id="full"></button>
+  <button id="settings" class="strong"></button>
+</header>
+<main>
+  <section id="dash"><canvas id="cluster"></canvas><button id="message" hidden></button></section>
+  <section id="values"></section>
+  <section id="faults"></section>
+</main>
+<dialog id="dialog"></dialog>
+<dialog id="picker"></dialog>
+<div id="toast" role="status" popover="manual"></div>
+<script src="cluster.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

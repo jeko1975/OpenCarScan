@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Schermate del telefono e di Android Auto. -->
+<resources>
+    <string name="app_hint_choose">No adapter chosen. Tap here to choose one, or to try the simulator.</string>
+    <string name="app_codes">Codes</string>
+    <string name="app_codes_title">Trouble codes</string>
+    <string name="app_style">Style</string>
+    <string name="app_more_on_phone">%1$d more on the phone</string>
+    <string name="app_section_look">Appearance</string>
+    <string name="app_section_help">If something is wrong</string>
+    <string name="app_about">OpenCarScan %1$s · free software, GPL-3.0 licence. Not affiliated with any car or adapter maker. A trouble code names the part concerned, not the cause: before replacing anything, have it checked.</string>
+    <string name="car_unnamed">Unnamed car</string>
+    <string name="car_name">Name</string>
+    <string name="car_switch">Change car</string>
+    <string name="car_add">Add another car</string>
+    <string name="car_remove">Remove this car</string>
+    <string name="car_remove_msg">%1$s: make, model, identification number and adapter are forgotten.</string>
+    <string name="car_remove_go">Remove</string>
+    <string name="obd_dash_eighties">80s</string>
+    <string name="obd_dash_eighties_hint">Red scanner, moving bars and lit buttons</string>
+    <string name="obd_dash_style_title">Dashboard style</string>
+    <string name="obd_settings_title">Adapter and settings</string>
+    <string name="obd_settings_hint">Plug an ELM327 adapter into the car\'s OBD port and switch the ignition on. OpenCarScan only reads; it writes just once, when you ask it to clear the codes. The adapter stays connected while the app is open on the phone or on Android Auto.</string>
+    <string name="obd_wifi_limits">Wi-Fi adapters: the phone must join the adapter\'s network, which usually has no internet; only OpenCarScan uses it, the rest stays on mobile data. Wireless Android Auto uses Wi-Fi too, and a phone usually stays on one network at a time: with a Wi-Fi adapter use Android Auto over the cable. Tried only with a simulated adapter.</string>
+    <string name="obd_wifi_help_ok">Everything works.</string>
+    <string name="obd_car_hint">Make and model give a meaning to the maker\'s own codes, which change from make to make, and are added when you search for a code online. If you don\'t choose them, those read from the vehicle identification number are used; the number stays on the phone.</string>
+    <string name="obd_pid_catalyst">Catalyst temperature</string>
+</resources>

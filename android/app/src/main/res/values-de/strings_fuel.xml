@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scheda Consumi del cruscotto (obd/Fuel.kt, car/FuelCard.kt) e consumi nel garage. -->
+<resources>
+    <string name="fuel_pid_rate">Kraftstoffdurchfluss</string>
+    <string name="fuel_pid_maf">Luftmasse (MAF)</string>
+    <string name="fuel_pid_lambda">Soll-Lambda</string>
+</resources>

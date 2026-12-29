@@ -1,0 +1,497 @@
+package dev.opencarscan.obd
+
+import android.os.SystemClock
+import java.io.IOException
+
+/**
+ * Protocollo dell'ELM327 (testo ASCII, comandi chiusi da CR, risposta chiusa dal prompt '>').
+ *
+ * SOLA LETTURA: ogni comando passa da [ReadOnly.check], che lascia passare solo i comandi AT
+ * di impostazione dell'adattatore elencati e le richieste che leggono: "01xx" (dati correnti),
+ * "02xx00" (dati salvati al momento del guasto), "03", "07" e "0A" (codici memorizzati, in attesa
+ * e permanenti), "06xx" (esito dei test interni), "0902" (numero di telaio) e i pochi "22xxxx"
+ * elencati in [Psa] piu' "190209" (dati e guasti delle auto PSA, solo dentro [psa]). Nessun altro mode
+ * puo' partire con [send]: il 04 (cancella i codici e azzera i controlli) sta solo in
+ * [clearDtcs], quelli che scrivono nella centralina o comandano attuatori non sono nel codice.
+ */
+class Elm327(private val transport: ObdTransport) {
+
+    /** Versione dichiarata dall'adattatore ("ELM327 v1.5"). */
+    var version = ""
+        private set
+
+    /** Protocollo scelto dall'adattatore dopo la ricerca automatica ("6" = CAN 11 bit 500k). */
+    var protocol = ""
+        private set
+
+    val isCan: Boolean get() = protocol.lastOrNull()?.let { it in "6789ABC" } == true
+
+    private val buf = ByteArray(256)
+
+    /** Inizializzazione: reset, niente eco/a capo/spazi/intestazioni, protocollo automatico. */
+    fun init() {
+        val reset = send("ATZ", 4000)
+        version = reset.lastOrNull { it.contains("ELM", ignoreCase = true) } ?: reset.lastOrNull().orEmpty()
+        for (cmd in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")) send(cmd, 2000)
+    }
+
+    /**
+     * PID supportati (mode 01, PID 00/20/40): bitmap di 32 bit, il bit piu' alto e' il PID
+     * successivo alla base. L'ultimo bit dice se esiste la pagina dopo. La prima richiesta
+     * fa partire la ricerca del protocollo, che puo' durare una decina di secondi.
+     * Vuoto se l'auto non risponde (quadro spento).
+     */
+    fun supportedPids(): Set<Int> {
+        val out = sortedSetOf<Int>()
+        for (base in listOf(0x00, 0x20, 0x40)) {
+            if (base != 0 && base !in out) break
+            val data = mode01(base, if (base == 0) 15000 else 3000)
+            if (data.isEmpty()) break
+            // Piu' centraline possono rispondere: si uniscono le loro bitmap.
+            for (bytes in data) {
+                if (bytes.size < 4) continue
+                val bits = (bytes[0].toLong() shl 24) or (bytes[1].toLong() shl 16) or (bytes[2].toLong() shl 8) or bytes[3].toLong()
+                for (i in 0 until 32) if (bits and (1L shl (31 - i)) != 0L) out += base + i + 1
+            }
+        }
+        if (out.isNotEmpty()) protocol = runCatching { send("ATDPN", 2000).firstOrNull().orEmpty() }.getOrDefault("")
+        return out
+    }
+
+    /**
+     * Certi cloni con la ricerca automatica non trovano l'auto anche se c'e': i protocolli uno per uno (ATTP: prova
+     * senza salvarlo nell'adattatore), i CAN per primi. Come [supportedPids]; vuoto se non risponde con nessuno.
+     * E' lunga: [Obd] la fa solo se la tensione dice che il motore gira.
+     */
+    fun supportedPidsOneByOne(): Set<Int> {
+        for (p in PROTOCOLS) {
+            if ("OK" !in send("ATTP$p", 2000)) continue
+            val found = try { supportedPids() } catch (e: NoCarException) { emptySet() }
+            if (found.isNotEmpty()) return found
+        }
+        send("ATSP0", 2000)
+        return emptySet()
+    }
+
+    /** Valore di un PID della scheda; null se l'auto non lo da' in questo momento. */
+    fun read(pid: ObdPid): Double? {
+        require(pid.did == 0) { "${pid.name} si legge con psa()" }
+        val bytes = mode01(pid.pid, 2000).firstOrNull { it.size >= pid.bytes } ?: return null
+        return pid.decode(bytes)
+    }
+
+    /** Primo byte di dati di un PID del mode 01 (codici come il tipo di carburante); null se non risponde. */
+    fun readByte(pid: Int): Int? = mode01(pid, 2000).firstOrNull { it.isNotEmpty() }?.get(0)
+
+    /**
+     * Chilometri totali dal PID standard A6, se l'auto lo dichiara (poche, quasi tutte dal 2019 in poi);
+     * null altrimenti. [supported] arriva alla pagina 40: le altre si chiedono qui, solo se ci sono.
+     */
+    fun odometer(supported: Set<Int>): Double? {
+        val have = supported.toMutableSet()
+        for (base in listOf(0x60, 0x80, 0xA0)) {
+            if (base !in have) return null
+            mode01(base, 3000).filter { it.size >= 4 }.forEach { have += DiagDecoder.bitmap(base, it.toList()) }
+        }
+        if (ODOMETER !in have) return null
+        val b = mode01(ODOMETER, 2000).firstOrNull { it.size >= 4 } ?: return null
+        return Psa.unsigned(b.copyOf(4)) / 10.0
+    }
+
+    /** L'adattatore non sa dire la tensione (alcuni cloni), o non ha risposto: non si riprova. */
+    private var voltsRefused = false
+
+    /** Tensione misurata dall'adattatore sulla presa OBD (ATRV, "12.4V"); null se non la da'. */
+    fun adapterVolts(): Double? {
+        if (voltsRefused || headers || psaAddress) return null
+        val v = try {
+            send("ATRV", 1000).firstNotNullOfOrNull { VOLTS.matchEntire(it)?.groupValues?.get(1)?.toDoubleOrNull() }
+        } catch (e: IOException) { null }
+        if (v == null) voltsRefused = true
+        return v
+    }
+
+    /** PID 01: spia motore accesa e numero di codici memorizzati, di tutte le centraline; null se non risponde. */
+    fun monitorStatus(): Pair<Boolean, Int>? {
+        val a = mode01(ObdPid.MONITOR_STATUS, 2000).mapNotNull { it.firstOrNull() }.ifEmpty { return null }
+        return a.any { it and 0x80 != 0 } to a.sumOf { it and 0x7F }
+    }
+
+    // ---- diagnosi (sola lettura) ----
+
+    /** Intestazioni accese, o forse accese: finche' ATH0 non e' confermato resta vero. */
+    private var headers = false
+    /** L'adattatore non le sa stampare (alcuni cloni): niente piu' tentativi, si legge senza. */
+    private var headersRefused = false
+
+    /**
+     * Tratto di diagnosi: con le intestazioni (ATH1) ogni risposta dice di che centralina e'. Le
+     * altre letture non se le aspettano, quindi alla fine si torna sempre ad ATH0, anche con un
+     * errore; se l'adattatore non lo conferma si lancia [AdapterStateException] e [Obd] chiude e
+     * rifa' il collegamento. Le letture normali qui dentro passano solo da [plain].
+     */
+    fun <T> diagnosis(block: () -> T): T {
+        try {
+            headersOn()
+            return block()
+        } finally {
+            headersOff()
+        }
+    }
+
+    /** Letture normali (velocita', giri) in mezzo alla diagnosi: con le intestazioni spente. */
+    fun <T> plain(block: () -> T): T {
+        val was = headers
+        headersOff()
+        val r = block()
+        if (was) headersOn()
+        return r
+    }
+
+    private fun headersOn() {
+        if (headers || headersRefused) return
+        headers = true // da subito: se la risposta si perde potrebbero essere accese
+        if ("OK" in send("ATH1", 2000)) return
+        headersOff()
+        headersRefused = true
+    }
+
+    private fun headersOff() {
+        if (!headers) return
+        // Due tentativi: dopo un timeout il primo comando puo' solo interrompere la risposta di prima.
+        repeat(2) {
+            val ok = try { "OK" in send("ATH0", 2000) } catch (e: IOException) { false }
+            if (ok) { headers = false; return }
+        }
+        throw AdapterStateException()
+    }
+
+    /** L'adattatore non conferma un'impostazione: non si sa piu' come risponde, serve ripartire da capo. */
+    class AdapterStateException(message: String = "l'adattatore non conferma ATH0") : Exception(message)
+
+    // ---- dati PSA (sola lettura) ----
+
+    /** Le richieste vanno (o forse vanno) alla centralina motore PSA e non a tutte: [exchange] fa passare solo quelle. */
+    private var psaAddress = false
+
+    /**
+     * Tratto di letture PSA: le richieste vanno a 6A8 e si ascolta solo 688. Alla fine si torna sempre
+     * alle richieste standard, anche con un errore; se l'adattatore non lo conferma si lancia
+     * [AdapterStateException] e [Obd] rifa' il collegamento. Null se l'adattatore non sa farlo.
+     */
+    fun <T> psa(block: () -> T): T? {
+        check(!headers) { "letture PSA con le intestazioni accese" }
+        psaAddress = true // da subito: se la risposta si perde l'indirizzo potrebbe essere cambiato
+        try {
+            if (!PSA_ON.all { "OK" in send(it, 2000) }) return null
+            return block()
+        } finally {
+            psaOff()
+        }
+    }
+
+    private fun psaOff() {
+        fun ok(cmd: String) = try { "OK" in send(cmd, 2000) } catch (e: IOException) { false }
+        // Due tentativi, come headersOff. Filtro di ricezione automatico: ATAR, o ATCRA per chi non lo conosce.
+        repeat(2) {
+            if (ok("ATSH7DF") && (ok("ATAR") || ok("ATCRA"))) { psaAddress = false; return }
+        }
+        throw AdapterStateException("l'adattatore non torna alle richieste standard")
+    }
+
+    /** Byte di un dato PSA, solo dentro [psa]; null se la centralina non lo da'. */
+    fun psaRead(did: Int): IntArray? {
+        val prefix = "62%04X".format(did)
+        val lines = send(Psa.request(did), 2000)
+        if (lines.any { it.startsWith("UNABLETOCONNECT") }) throw NoCarException()
+        return lines.firstOrNull { it.startsWith(prefix) && it.length > prefix.length && it.length % 2 == 0 && HEX.matches(it) }
+            ?.let { hexBytes(it.substring(prefix.length)).toIntArray() }
+    }
+
+    /**
+     * Guasti della centralina motore PSA ([Psa.FAULTS]), solo dentro [psa]. Con due codici la risposta non sta
+     * piu' in un frame solo: per avere il resto l'adattatore deve dire «continua» (controllo di flusso) proprio a
+     * 6A8, e da se' lo sa fare solo con gli indirizzi standard. Alla fine torna automatico, se no
+     * [AdapterStateException]. Chi non sa farlo legge almeno il primo codice.
+     */
+    fun psaFaults(): UdsCodes {
+        fun ok(cmd: String) = try { "OK" in send(cmd, 2000) } catch (e: IOException) { false }
+        var manual = false
+        try {
+            if (FLOW_SETUP.all { "OK" in send(it, 2000) }) {
+                manual = true // da subito: se la risposta si perde potrebbe essere acceso
+                manual = "OK" in send(FLOW_MANUAL, 2000)
+            }
+            var lines = emptyList<String>()
+            for (i in 1..3) {
+                lines = send(Psa.FAULTS, 5000)
+                if (lines.any { it.startsWith("UNABLETOCONNECT") }) throw NoCarException()
+                // «Aspetta» (7F 19 78) e poi piu' niente: l'adattatore ha smesso di ascoltare, si richiede.
+                if (DiagDecoder.UDS_WAIT !in lines || lines.any { it != DiagDecoder.UDS_WAIT && !it.startsWith("NODATA") }) break
+            }
+            return DiagDecoder.udsCodes(lines)
+        } finally {
+            if (manual && !ok(FLOW_AUTO) && !ok(FLOW_AUTO)) throw AdapterStateException("l'adattatore non torna al controllo di flusso automatico")
+        }
+    }
+
+    private val headerKind: HeaderKind get() = when (protocol.lastOrNull()) {
+        '7', '9' -> HeaderKind.CAN29
+        else -> if (isCan) HeaderKind.CAN11 else HeaderKind.BUS
+    }
+
+    /**
+     * Codici di tutte le centraline che rispondono: [mode] 03 memorizzati, 07 in attesa (visti nel
+     * viaggio in corso o in quello prima, non ancora confermati), 0A permanenti (solo CAN: li
+     * toglie la centralina quando il controllo torna a posto, non la cancellazione).
+     */
+    fun codes(mode: Int): CodeList {
+        if (mode == MODE_PERMANENT && !isCan) return CodeList(Outcome.UNSUPPORTED)
+        return DiagDecoder.codes(request(mode, "%02X".format(mode)), isCan)
+    }
+
+    /**
+     * Valori salvati quando la centralina ha memorizzato un codice (mode 02, il frame 00: gli
+     * altri sono facoltativi). [pids] = quelli che si sanno mostrare. [breathe] fra una richiesta e
+     * l'altra, per non fermare velocita' e giri.
+     */
+    fun freezeFrames(pids: Set<Int>, breathe: () -> Unit = {}): FreezeFrames {
+        fun data(r: Reply, pid: Int) = r.messages.filter { it.bytes.size > 3 && it.bytes[1] == pid }
+            .map { EcuMessage(it.ecu, it.bytes.drop(3)) }
+        val first = request(2, "020200")
+        // Nessuna risposta: certe auto fanno cosi' quando non c'e' niente di salvato.
+        if (first.outcome != Outcome.OK) return FreezeFrames(
+            if (first.outcome == Outcome.UNSUPPORTED && !first.refused) Outcome.NO_ANSWER else first.outcome)
+        val owners = data(first, 2).mapNotNull { m ->
+            if (m.bytes.size < 2) null else Dtc.decode(m.bytes[0], m.bytes[1])?.let { m.ecu to it }
+        }
+        if (owners.isEmpty()) return FreezeFrames(Outcome.OK, partial = first.garbled)
+        // Due centraline coi loro dati e nessun modo di dire di chi e' un valore: solo i codici.
+        if (owners.map { it.first }.distinct().size < owners.size) {
+            return FreezeFrames(Outcome.OK, owners.map { FreezeFrame(it.first, it.second, emptyMap()) }, partial = true)
+        }
+        var partial = first.garbled
+        val supported = sortedSetOf<Int>()
+        for (base in listOf(0x00, 0x20, 0x40)) {
+            if (base != 0 && base !in supported) break
+            breathe()
+            val r = request(2, "02%02X00".format(base))
+            if (r.outcome == Outcome.FAILED) partial = true
+            data(r, base).forEach { supported += DiagDecoder.bitmap(base, it.bytes) }
+        }
+        val values = owners.associate { it.first to linkedMapOf<Int, List<Int>>() }
+        for (pid in pids) {
+            if (pid !in supported) continue
+            breathe()
+            val r = request(2, "02%02X00".format(pid))
+            if (r.outcome == Outcome.FAILED) partial = true
+            data(r, pid).forEach { m -> values[m.ecu]?.putIfAbsent(pid, m.bytes) }
+        }
+        return FreezeFrames(Outcome.OK, owners.map { (ecu, code) -> FreezeFrame(ecu, code, values.getValue(ecu)) }, partial)
+    }
+
+    /**
+     * Controlli sulle emissioni: [pid] 01 da quando i codici sono stati cancellati, 41 in questo
+     * viaggio. [diesel]: tipo di motore gia' saputo dal PID 01.
+     */
+    fun readiness(pid: Int, diesel: Boolean? = null): ReadinessList {
+        val r = request(1, "01%02X".format(pid))
+        if (r.outcome != Outcome.OK) return ReadinessList(r.outcome)
+        val ecus = r.messages.filter { it.bytes.size > 2 && it.bytes[1] == pid }
+            .mapNotNull { DiagDecoder.readiness(it.ecu, it.bytes.drop(2), diesel) }
+        return ReadinessList(if (ecus.isEmpty()) Outcome.FAILED else Outcome.OK, ecus, r.garbled)
+    }
+
+    /**
+     * Test interni (mode 06), solo CAN: sugli altri protocolli il formato e' diverso e quasi tutto
+     * del costruttore. Una richiesta per ogni controllo che la centralina dichiara: puo' durare
+     * diversi secondi, [breathe] fra l'una e l'altra.
+     */
+    fun selfTests(breathe: () -> Unit = {}): SelfTests {
+        if (!isCan) return SelfTests(Outcome.UNSUPPORTED)
+        val mids = sortedSetOf<Int>()
+        var partial = false
+        for (base in 0x00..0xE0 step 0x20) {
+            if (base != 0 && base !in mids) break
+            if (base != 0) breathe()
+            val r = request(6, "06%02X".format(base))
+            if (base == 0 && r.outcome != Outcome.OK) return SelfTests(r.outcome)
+            if (r.outcome == Outcome.FAILED || r.garbled) partial = true
+            r.messages.filter { it.bytes.size >= 6 && it.bytes[1] == base }
+                .forEach { mids += DiagDecoder.bitmap(base, it.bytes.drop(2)) }
+        }
+        val tests = mutableListOf<SelfTest>()
+        for (mid in mids) {
+            if (mid % 0x20 == 0) continue // le pagine della bitmap
+            breathe()
+            val r = request(6, "06%02X".format(mid))
+            if (r.outcome == Outcome.FAILED || r.garbled) partial = true
+            r.messages.forEach { m -> tests += DiagDecoder.selfTests(m).filter { it.mid == mid } }
+        }
+        return SelfTests(Outcome.OK, tests, partial)
+    }
+
+    /** Una richiesta della diagnosi con le risposte di tutte le centraline. */
+    private fun request(mode: Int, cmd: String): Reply {
+        val lines = send(cmd, 5000)
+        if (lines.any { it.startsWith("UNABLETOCONNECT") }) throw NoCarException()
+        // Intestazioni accese ma non stampate: un clone che dice OK a tutto.
+        if (headers && (lines.any { DiagDecoder.hasHeader(it, headerKind) } || lines.any { it.startsWith("NODATA") })) {
+            return DiagDecoder.parseHeaders(mode, lines, headerKind)
+        }
+        return DiagDecoder.parse(mode, lines, isCan)
+    }
+
+    /**
+     * Numero di telaio (VIN, mode 09 PID 02): 17 caratteri ASCII. CAN: "014", "0: 49 02 01 ...",
+     * "1: ...", "2: ..."; altri protocolli: cinque righe "49 02 <n> <4 byte>", i primi tre a 00.
+     * Null se l'auto non lo da' (molte prima del 2005, alcune anche dopo).
+     */
+    fun vin(): String? {
+        check(!headers) { "telaio con le intestazioni accese" }
+        val lines = send("0902", 5000)
+        if (lines.any { it.startsWith("NODATA") || it.startsWith("UNABLETOCONNECT") }) return null
+        val hex = StringBuilder()
+        for (raw in lines) {
+            if (!HEX_OR_FRAME.matches(raw)) continue
+            if (raw.length <= 3 && !raw.contains(':')) continue // lunghezza del messaggio multi-frame
+            var h = raw.substringAfter(':')
+            if (h.startsWith("4902")) h = h.substring(minOf(6, h.length)) // 49 02 e numero d'ordine
+            hex.append(h)
+        }
+        val text = hexBytes(hex.toString()).filter { it in 0x30..0x39 || it in 0x41..0x5A }
+            .joinToString("") { it.toChar().toString() }
+        return VIN.find(text)?.value
+    }
+
+    // ---- basso livello ----
+
+    /** Risposte "41 <pid> <dati>" alla richiesta del mode 01: solo i byte di dati, una per centralina. */
+    private fun mode01(pid: Int, timeoutMs: Long): List<IntArray> {
+        check(!headers) { "lettura normale con le intestazioni accese" }
+        val prefix = "41%02X".format(pid)
+        val lines = send("01%02X".format(pid), timeoutMs)
+        if (lines.any { it.startsWith("UNABLETOCONNECT") }) throw NoCarException()
+        return lines.filter { it.startsWith(prefix) && HEX.matches(it) }
+            .map { hexBytes(it.substring(prefix.length)).toIntArray() }
+    }
+
+    /**
+     * Invia un comando e restituisce le righe della risposta senza spazi, eco e messaggi di
+     * servizio ("SEARCHING...", "BUS INIT: ...OK"). Il prompt '>' chiude la risposta.
+     */
+    fun send(cmd: String, timeoutMs: Long): List<String> {
+        ReadOnly.check(cmd)
+        return exchange(cmd, timeoutMs)
+    }
+
+    /**
+     * Cancella i codici di errore e spegne la spia (mode 04): l'unico comando che cambia qualcosa
+     * nell'auto, fuori dalla lista di [ReadOnly]. Lo chiama solo [Obd] dopo il pulsante con la
+     * doppia conferma, rileggendo prima velocita' (0) e giri (motore spento o al minimo).
+     * True se l'auto conferma ("44").
+     */
+    fun clearDtcs(): Boolean {
+        check(!headers) { "cancellazione con le intestazioni accese" }
+        return exchange(CLEAR_DTCS, 5000).any { it.startsWith("44") }
+    }
+
+    private fun exchange(cmd: String, timeoutMs: Long): List<String> {
+        // Una richiesta standard (o la cancellazione) non va mai alla sola centralina PSA, e viceversa.
+        val bare = cmd.replace(" ", "").uppercase()
+        check(bare.startsWith("AT") || (bare in Psa.REQUESTS) == psaAddress) { "$cmd all'indirizzo sbagliato" }
+        val input = transport.input
+        val output = transport.output
+        // Avanzi di una risposta precedente (arrivata dopo un timeout) farebbero confusione.
+        while (input.available() > 0) input.read(buf, 0, minOf(buf.size, input.available()))
+        output.write("$cmd\r".toByteArray(Charsets.US_ASCII))
+        output.flush()
+        val text = StringBuilder()
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        loop@ while (true) {
+            val n = input.available()
+            if (n > 0) {
+                val read = input.read(buf, 0, minOf(buf.size, n))
+                if (read < 0) throw IOException("canale chiuso")
+                for (i in 0 until read) {
+                    val c = (buf[i].toInt() and 0xFF).toChar()
+                    if (c == '>') break@loop
+                    if (c == '\r' || c == '\n' || c in ' '..'~') text.append(c)
+                }
+            } else {
+                if (SystemClock.elapsedRealtime() > deadline) throw IOException("nessuna risposta a $cmd")
+                Thread.sleep(8)
+            }
+        }
+        val echo = cmd.replace(" ", "").uppercase()
+        return text.split('\r', '\n')
+            // Si toglie solo il messaggio: certi cloni mettono la risposta sulla stessa riga.
+            .map { it.replace(" ", "").uppercase().replaceFirst(SERVICE, "") }
+            .filter { it.isNotEmpty() && it != echo }
+    }
+
+    /** L'adattatore risponde ma l'auto no ("UNABLE TO CONNECT": quadro spento o protocollo non trovato). */
+    class NoCarException : IOException("l'auto non risponde")
+
+    /**
+     * Elenco chiuso dei comandi che possono partire verso l'adattatore con [send]. Qualsiasi
+     * altro comando (mode 04 che cancella i codici, mode 08/2E/2F/31/3B che scrivono o comandano
+     * attuatori, AT che riprogrammano l'adattatore...) solleva un'eccezione prima di essere
+     * inviato. Il mode 04 parte solo da [clearDtcs].
+     *
+     * ATH1 e' ammesso anche se non e' una lettura dell'auto: cambia solo come l'adattatore stampa
+     * le risposte (aggiunge chi ha risposto), non arriva all'auto e si usa solo in [diagnosis].
+     * ATRV legge la tensione sulla presa OBD senza chiedere niente all'auto. I
+     * comandi AT si elencano uno per uno, mai con un'espressione: di ATSH e ATCRA ci sono solo gli
+     * indirizzi della centralina motore PSA e il ritorno a quello standard ([psa]); gli ATFC dicono solo come
+     * chiedere il resto di una risposta lunga ([psaFaults]).
+     */
+    object ReadOnly {
+        private val AT = setOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATH1", "ATSP0", "ATDPN", "ATRV",
+            "ATSH6A8", "ATCRA688", "ATSH7DF", "ATAR", "ATCRA", "ATFCSH6A8", "ATFCSD30000A", "ATFCSM1", "ATFCSM0") +
+            PROTOCOLS.map { "ATTP$it" }
+        /** Mode 09 solo per il numero di telaio: legge e basta. */
+        private const val VIN_REQUEST = "0902"
+        private val MODE01 = Regex("01[0-9A-F]{2}")
+        /** Dati salvati al momento del guasto: solo il frame 00. */
+        private val MODE02 = Regex("02[0-9A-F]{2}00")
+        /** Test interni: chiede l'esito di prove gia' fatte, non le avvia (quello e' il mode 08). */
+        private val MODE06 = Regex("06[0-9A-F]{2}")
+        /** Codici memorizzati, in attesa, permanenti. */
+        private val CODES = setOf("03", "07", "0A")
+
+        fun allowed(cmd: String): Boolean {
+            val c = cmd.replace(" ", "").uppercase()
+            return c in AT || c in CODES || c == VIN_REQUEST || c in Psa.REQUESTS ||
+                MODE01.matches(c) || MODE02.matches(c) || MODE06.matches(c)
+        }
+
+        fun check(cmd: String) {
+            if (!allowed(cmd)) throw IllegalArgumentException("Comando OBD non ammesso (sola lettura): $cmd")
+        }
+    }
+
+    companion object {
+        private const val CLEAR_DTCS = "04"
+        private const val ODOMETER = 0xA6
+        /** CAN a 500 e 250 kbit, poi KWP, ISO 9141 e J1850. */
+        internal const val PROTOCOLS = "687954321"
+        private val PSA_ON = listOf("ATSH6A8", "ATCRA688")
+        /** Controllo di flusso verso 6A8: «manda tutto, 10 ms fra un frame e l'altro» (i cloni lenti ne perdono). */
+        private val FLOW_SETUP = listOf("ATFCSH6A8", "ATFCSD30000A")
+        private const val FLOW_MANUAL = "ATFCSM1"
+        private const val FLOW_AUTO = "ATFCSM0"
+        const val MODE_STORED = 0x03
+        const val MODE_PENDING = 0x07
+        const val MODE_PERMANENT = 0x0A
+        private val HEX = Regex("[0-9A-F]+")
+        /** "SEARCHING...", "BUSINIT:...OK", "BUSINIT:ERROR" in cima a una riga. */
+        private val SERVICE = Regex("^(SEARCHING\\.*|BUSINIT:?\\.*(OK|ERROR)?)")
+        private val VOLTS = Regex("([0-9]{1,2}\\.[0-9]{1,2})V?")
+        /** 17 caratteri, senza I, O e Q (esclusi dallo standard per non confonderli con 1 e 0). */
+        private val VIN = Regex("[A-HJ-NPR-Z0-9]{17}")
+        private val HEX_OR_FRAME = Regex("([0-9A-F]:)?[0-9A-F]+")
+
+        private fun hexBytes(s: String): List<Int> = DiagDecoder.hexBytes(s)
+    }
+}

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Schermate del telefono e di Android Auto. -->
+<resources>
+    <string name="app_hint_choose">Kein Adapter gewählt. Tippe hier, um einen zu wählen oder den Simulator zu testen.</string>
+    <string name="app_codes">Codes</string>
+    <string name="app_codes_title">Fehlercodes</string>
+    <string name="app_style">Stil</string>
+    <string name="app_more_on_phone">%1$d weitere auf dem Handy</string>
+    <string name="app_section_look">Darstellung</string>
+    <string name="app_section_help">Wenn etwas nicht stimmt</string>
+    <string name="app_about">OpenCarScan %1$s · freie Software, Lizenz GPL-3.0. Keine Verbindung zu Auto- oder Adapterherstellern. Ein Fehlercode nennt das betroffene Teil, nicht die Ursache: Vor einem Austausch prüfen lassen.</string>
+    <string name="car_unnamed">Auto ohne Namen</string>
+    <string name="car_name">Name</string>
+    <string name="car_switch">Auto wechseln</string>
+    <string name="car_add">Weiteres Auto hinzufügen</string>
+    <string name="car_remove">Dieses Auto entfernen</string>
+    <string name="car_remove_msg">%1$s: Marke, Modell, Fahrgestellnummer und Adapter werden vergessen.</string>
+    <string name="car_remove_go">Entfernen</string>
+    <string name="obd_dash_eighties">80er</string>
+    <string name="obd_dash_eighties_hint">Roter Scanner, bewegte Balken und Leuchttasten</string>
+    <string name="obd_dash_style_title">Stil des Cockpits</string>
+    <string name="obd_settings_title">Adapter und Einstellungen</string>
+    <string name="obd_settings_hint">Stecke einen ELM327-Adapter in die OBD-Buchse und schalte die Zündung ein. OpenCarScan liest nur; geschrieben wird nur, wenn du das Löschen der Codes verlangst. Der Adapter bleibt verbunden, solange die App auf dem Handy oder in Android Auto offen ist.</string>
+    <string name="obd_wifi_limits">WLAN-Adapter: Das Handy muss sich mit dem Netz des Adapters verbinden, das meist kein Internet hat; nur OpenCarScan nutzt es, alles andere bleibt bei mobilen Daten. Auch Android Auto ohne Kabel nutzt WLAN, und ein Handy ist meist nur in einem Netz: Mit einem WLAN-Adapter Android Auto per Kabel verwenden. Nur mit einem simulierten Adapter getestet.</string>
+    <string name="obd_wifi_help_ok">Alles funktioniert.</string>
+    <string name="obd_car_hint">Marke und Modell geben den herstellereigenen Codes einen Sinn, die je nach Marke verschieden sind, und werden bei der Online-Suche nach einem Code ergänzt. Ohne Auswahl gelten die Angaben aus der Fahrgestellnummer; sie bleibt auf dem Handy.</string>
+    <string name="obd_pid_catalyst">Katalysatortemperatur</string>
+</resources>

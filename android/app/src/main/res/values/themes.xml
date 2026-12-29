@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">OpenCarScan</string>
+    <color name="back">#FF0B0E12</color>
+    <style name="Theme.CarScan" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/back</item>
+        <item name="android:statusBarColor">@color/back</item>
+        <item name="android:navigationBarColor">@color/back</item>
+        <item name="android:colorAccent">#FFFF9F43</item>
+        <item name="android:alertDialogTheme">@style/Theme.CarScan.Dialog</item>
+    </style>
+    <style name="Theme.CarScan.Dialog" parent="android:Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog</item>
+        <item name="android:colorAccent">#FFFF9F43</item>
+        <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
+    </style>
+    <style name="DialogButton" parent="android:Widget.DeviceDefault.Button.Borderless.Colored">
+        <item name="android:textColor">#FFFF9F43</item>
+    </style>
+</resources>

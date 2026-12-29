@@ -24,6 +24,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import dev.opencarscan.obd.Ev
 import dev.opencarscan.obd.Fuel
 import dev.opencarscan.obd.Obd
 import dev.opencarscan.obd.ObdAlerts
@@ -426,6 +427,7 @@ class MainActivity : Activity() {
         if (s.odometer != null && ObdPid.PSA_ODOMETER.pid !in sup) box.addView(pair(ObdPid.PSA_ODOMETER.label,
             label("${ObdPid.PSA_ODOMETER.format(s.odometer)} ${ObdPid.PSA_ODOMETER.unit}", Color.WHITE, 18f)))
         if (Psa.PIDS.any { it.pid in sup }) box.addView(label(getString(R.string.psa_note), ObdUi.OFF, 12f))
+        if (Ev.PIDS.any { it.pid in sup }) box.addView(label(getString(R.string.ev_note), ObdUi.OFF, 12f))
     }
 
     private fun pair(name: String, value: View) = LinearLayout(this).apply {

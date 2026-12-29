@@ -6,9 +6,10 @@ from pathlib import Path
 
 import elm
 import avvisi
+import centraline
 import porte
 import registra
-from elm import BY_ID, FAILED, NO_ANSWER, OK, UNSUPPORTED, AdapterState, Elm, NoCar
+from elm import BY_ID, PIDS, FAILED, NO_ANSWER, OK, UNSUPPORTED, AdapterState, Elm, NoCar
 
 SLOW_EVERY = 6  # la tensione chiesta all'adattatore una volta ogni tanti giri
 SLOW_PER_ROUND = 3  # i valori lenti (temperature, sonde, contatori) a turno: le auto recenti ne danno decine e le lancette aspetterebbero
@@ -17,9 +18,11 @@ CLEAR_MAX_RPM = 1100
 CHARGING_VOLTS = 13.2  # da qui in su l'alternatore carica: il motore gira
 PSA_STEP, PSA_PER_STEP = 2, 3
 FAULTS_EVERY, FAULTS_ALL = 30, 300
+EV_STEP = 1  # batteria delle elettriche: una centralina per volta
+SCAN_MAX_KMH, SCAN_CHUNK = 5, 8
 BREATHE = 0.4
 EMPTY = {"status": "NOT_SET", "device": "", "adapter": "", "protocol": "", "supported": None, "values": {}, "mil": None, "dtcs": None,
-         "reading": False, "failed": False, "clear": "NONE", "diag": None, "diagReading": False, "testsReading": False, "volts": None,
+         "reading": False, "failed": False, "clear": "NONE", "diag": None, "diagReading": False, "testsReading": False, "scan": None, "volts": None,
          "odometer": None, "moving": False, "fuel": None, "alert": None}
 
 
@@ -61,6 +64,7 @@ class Obd:
         self.changed, self.wake = threading.Condition(), threading.Event()
         self.key, self.name, self.port = "", "", None
         self.wants, self.psa_refused, self.one_by_one_failed = set(), "", ""
+        self.ev_refused = ""
         self.running = True
         self.worker = threading.Thread(target=self.loop, daemon=True)
         self.worker.start()
@@ -72,12 +76,15 @@ class Obd:
         self.poke(not same)  # lo stesso di prima resta collegato; se stava aspettando di riprovare, riprova subito
 
     def ask(self, *what):
-        """Chiede "codes", "diagnosis", "tests" o "clear" al prossimo giro."""
+        """Chiede "codes", "diagnosis", "tests", "scan" o "clear" al prossimo giro; "stop" ferma la ricerca delle centraline."""
+        if "stop" in what:
+            self.wants.discard("scan")
+            return
         if self.state["status"] != "CONNECTED":
             if "clear" in what:
                 self.publish(clear="FAILED")
             return
-        flags = {"codes": {"reading": True, "failed": False}, "diagnosis": {"diagReading": True}, "tests": {"testsReading": True}, "clear": {"clear": "RUNNING"}}
+        flags = {"codes": {"reading": True, "failed": False}, "diagnosis": {"diagReading": True}, "tests": {"testsReading": True}, "clear": {"clear": "RUNNING"}, "scan": {"scan": {"total": 0, "done": 0, "found": [], "running": True}}}
         self.publish(**{k: v for w in what for k, v in flags[w].items()})
         self.wants |= set(what)
         self.poke()
@@ -191,7 +198,11 @@ class Obd:
             self.log(f"protocolli provati uno per uno: {e.protocol if have else 'nessuno risponde'}")
             if not have:
                 self.one_by_one_failed = key
-        if not have:
+        ev_car, ev, ev_km = self.ev_car(key), {}, None
+        if not have and ev_car and e.choose("7" if centraline.wide(ev_car.reads[0].address) else "6"):
+            # Molte elettriche non rispondono alle richieste standard: ci sono se risponde la batteria.
+            ev, ev_km = self.probe_ev(e, key, ev_car, True)
+        if not have and not ev:
             self.fresh("NO_CAR", adapter=e.version, volts=rest)
             self.port.close()
             self.nap(10)
@@ -206,21 +217,36 @@ class Obd:
         except OSError as x:
             self.log(f"telaio non letto: {x}")
         values = self.probe_psa(e, key, have)
+        fuel = None
         try:
-            km = values.get("PSA_ODOMETER") or e.odometer(have)
+            fuel = e.read_byte(elm.FUEL_TYPE) if elm.FUEL_TYPE in have else None
+        except OSError:
+            pass
+        speed_too = BY_ID["SPEED"]["pid"] not in have
+        if have and ev_car and fuel not in range(1, 8):  # con benzina, gasolio o gas non c'e' una batteria di trazione da leggere
+            ev, ev_km = self.probe_ev(e, key, ev_car, speed_too)
+        if ev_car:
+            self.log("batteria di trazione: " + (" ".join(ev) or "nessun dato"))
+        values |= ev
+        try:
+            km = values.get("PSA_ODOMETER") or ev_km or e.odometer(have)
         except OSError:
             km = None
         mine = [p for p in elm.STANDARD if p["pid"] in have]
         psa = [p for p in elm.PSA_PIDS if p["id"] in values]
-        try:
-            self.fuel = registra.FUELS.get(e.read_byte(elm.FUEL_TYPE)) if elm.FUEL_TYPE in have else None
-        except OSError:
-            self.fuel = None
+        self.fuel = registra.FUELS.get(fuel)
+        # Le letture della batteria, una centralina per volta.
+        batteries = {}
+        for r in ev_car.reads if ev else []:
+            if any(f.id in ev for f in r.fields):
+                batteries.setdefault(r.address, []).append(r)
+        batteries, ev_turn, ev_at = list(batteries.values()), 0, 0
+        shown = [p for p in PIDS if p["id"] in ev and p not in mine]
         # Quello che serve al consumo si legge a ogni giro, come le lancette.
         fast = {*elm.FAST, *[i for i in ("FUEL_RATE", "MAF") if BY_ID[i]["pid"] in have][:1]}
         at = 0
         self.wants, gate = {"codes"}, avvisi.Gate()
-        self.fresh("CONNECTED", fuel=self.fuel, adapter=e.version, protocol=e.protocol, supported=[p["id"] for p in mine + psa], values=values, volts=rest, odometer=km)
+        self.fresh("CONNECTED", fuel=self.fuel, adapter=e.version, protocol=e.protocol, supported=[p["id"] for p in mine + psa + shown], values=values, volts=rest, odometer=km)
         turn = psa_turn = 0
         psa_at = time.monotonic() + PSA_STEP
         faults_at, all_at = time.monotonic() + FAULTS_EVERY, time.monotonic() + FAULTS_ALL
@@ -234,6 +260,8 @@ class Obd:
                 self.read_codes(e, key, have)
             if self.wants & {"diagnosis", "tests"}:
                 self.read_diagnosis(e, have)
+            if "scan" in self.wants:
+                self.scan(e, key, have)
             if now >= faults_at:
                 # Spia e numero possono non cambiare (un codice al posto di un altro): ogni tanto si rileggono comunque.
                 faults_at = now + FAULTS_EVERY
@@ -245,8 +273,8 @@ class Obd:
             turn += 1
             values = dict(self.state["values"])
             read = []
-            now = fast | set(self.limits())  # un avviso non puo' aspettare il giro lento
-            first, slow_ones = [p for p in mine if p["id"] in now], [p for p in mine if p["id"] not in now]
+            often = fast | set(self.limits())  # un avviso non puo' aspettare il giro lento
+            first, slow_ones = [p for p in mine if p["id"] in often], [p for p in mine if p["id"] not in often]
             for p in first + [slow_ones[(at + i) % len(slow_ones)] for i in range(min(SLOW_PER_ROUND, len(slow_ones)))]:
                 v = e.read(p)
                 self.put(values, p, v)
@@ -258,6 +286,17 @@ class Obd:
                 some = [psa[(psa_turn + i) % len(psa)] for i in range(min(PSA_PER_STEP, len(psa)))]
                 psa_turn += len(some)
                 self.with_psa(e, key, lambda: [self.put(values, p, (b := e.psa_read(p["did"])) and elm.value(p, b)) for p in some])
+            if batteries and now >= ev_at:
+                ev_at = now + EV_STEP
+                some = batteries[ev_turn % len(batteries)]
+                ev_turn += 1
+                got, _ = self.read_ev(e, key, some, speed_too)
+                for f in {f.id for r in some for f in r.fields} & {p["id"] for p in shown}:
+                    self.put(values, BY_ID[f], got.get(f))
+                    if f in got:
+                        read.append((time.time(), BY_ID[f]["pid"], got[f]))
+                centraline.derive(values)
+                read += [(time.time(), BY_ID[i]["pid"], values[i]) for i in ("EV_POWER", "EV_CELL_DELTA") if i in values]
             volts = e.adapter_volts() if slow and "VOLTAGE" not in values else self.state["volts"]
             self.publish(values=values, volts=volts, moving=self.moving(values))
             if self.recorder:
@@ -287,6 +326,67 @@ class Obd:
         """Con isteresi, per non cambiare a ogni semaforo."""
         v = values.get("SPEED")
         return self.state["moving"] if v is None or 1 <= v < 5 else v >= 5
+
+    # ---- auto elettriche e tutte le centraline ----
+
+    def ev_car(self, key):
+        """La tabella della batteria di quest'auto; None se non c'e' o se l'adattatore non sa cambiare indirizzo."""
+        if key == self.ev_refused:
+            return None
+        if key == "sim":
+            # Il simulatore fa la batteria dell'auto scelta, se e' un'elettrica.
+            self.port.ev = elm.TABLES.car(self.car.make(), self.car.model()) if centraline.surely(self.car.model()) else None
+            return self.port.ev
+        return elm.TABLES.car(self.car.make(), self.car.model())
+
+    def alone(self, key, block):
+        try:
+            return block()
+        except AdapterState:
+            self.ev_refused = key  # con questo adattatore basta
+            raise
+
+    def read_ev(self, e, key, reads, speed):
+        """(valori, con quelli ricavati; chilometri totali). La velocita' solo con [speed]."""
+        out = {}
+        for a in dict.fromkeys(r.address for r in reads):
+            self.alone(key, lambda: e.at(a, lambda: [out.update(e.ev(r)) for r in reads if r.address == a]))
+        km = out.pop("ODOMETER", None)
+        if not speed:
+            out.pop("SPEED", None)
+        centraline.derive(out)
+        return out, km
+
+    def probe_ev(self, e, key, car, speed):
+        """Tutti i valori della tabella; la velocita' da sola non dice che c'e' una batteria di trazione."""
+        out, km = self.read_ev(e, key, car.reads, speed)
+        return (out, km) if set(out) - {"SPEED"} else ({}, None)
+
+    def scan(self, e, key, have):
+        """Diagnosi di tutte le centraline, a gruppi: in mezzo si legge la velocita', e se l'auto si muove ci si ferma."""
+        slots = [] if key == self.ev_refused else elm.TABLES.slots("Ford" if key == "sim" else self.car.make(), e.protocol)
+        start, found, done, read_at = time.monotonic(), [], 0, 0
+        for i in range(0, len(slots), SCAN_CHUNK):
+            if not self.running or key != self.key:
+                raise OSError("chiuso")
+            if "scan" not in self.wants:
+                break
+            if BY_ID["SPEED"]["pid"] in have and time.monotonic() - read_at > BREATHE:
+                read_at, values = time.monotonic(), dict(self.state["values"])
+                v = e.read(BY_ID["SPEED"])
+                self.put(values, BY_ID["SPEED"], v)
+                self.publish(values=values, moving=self.moving(values))
+                if v is not None and v >= SCAN_MAX_KMH:
+                    break
+            some = slots[i:i + SCAN_CHUNK]
+            # Prima chi c'e' (svelto); poi le domande, che vogliono piu' comandi all'adattatore.
+            found += self.alone(key, lambda: [u for s in e.present_units(some) if (u := e.unit(s))])
+            done += len(some)
+            self.publish(scan={"total": len(slots), "done": done, "found": list(found), "running": True})
+        self.wants.discard("scan")
+        self.log(f"centraline in {time.monotonic() - start:.0f} s su {len(slots)} indirizzi: " + ("; ".join(
+            " ".join([u["address"], u["kind"], u["outcome"], *(f"{f['code']}-{f['type']:02X}/{f['status']:02X}" for f in u["faults"])]) for u in found) or "nessuna"))
+        self.publish(scan={"total": len(slots), "done": done, "found": found, "running": False})
 
     # ---- dati PSA ----
 
@@ -385,7 +485,7 @@ class Obd:
         self.log("codici cancellati" if done else "l'auto non ha accettato la cancellazione")
         again = "sinceClear" in (self.state["diag"] or {})  # i controlli sono ripartiti da zero: si rileggono
         self.wants |= {"codes", "diagnosis"} if again else {"codes"}
-        self.publish(diag=None, diagReading=again, reading=True, clear="DONE" if done else "FAILED")
+        self.publish(diag=None, scan=None, diagReading=again, reading=True, clear="DONE" if done else "FAILED")
 
     # ---- diagnosi ----
 

@@ -117,7 +117,7 @@ function show() {
   $('tools').textContent = (state.recording.on ? '● ' : '') + T('tools_title');
   $('tools').className = state.recording.on ? 'recording' : '';
   if (state.alert && state.alert.at !== alerted && Date.now() / 1000 - state.alert.at < 10) { alerted = state.alert.at; alarm(state.alert.list.map(alertText).join('\n')); }
-  redo('faults', [state.status, state.mil, state.dtcs, state.reading, state.failed, state.diag, state.diagReading, state.testsReading, state.moving, state.clear, state.names, state.psa, state.style, allTests, symbol(), imperial()], faults);
+  redo('faults', [state.status, state.mil, state.dtcs, state.reading, state.failed, state.diag, state.diagReading, state.testsReading, state.scan, state.moving, state.clear, state.names, state.psa, state.style, allTests, symbol(), imperial()], faults);
   // La diagnosi si legge da sola una volta, ad auto ferma.
   const missing = on && !state.moving && state.diag?.stored && state.diag.pending == null;
   if (missing && !state.diagReading && !asked) api('ask', {what: ['diagnosis']});
@@ -134,7 +134,8 @@ function values() {
     ...rows.map(p => el('button', {className: 'tile', onclick: () => replay || openChart(p.id)}, el('small', {textContent: name(p)}), el('b', {id: 'v_' + p.id}))),
     burning != null && burning !== false && el('div', {className: 'tile'}, el('small', {textContent: T('trip_now')}), el('b', {id: 'v_now'})),
     state.odometer != null && !sup.includes('PSA_ODOMETER') && el('div', {className: 'tile'}, el('small', {textContent: T(PID.PSA_ODOMETER.label)}), el('b', {textContent: written(PID.PSA_ODOMETER, state.odometer)})),
-    rows.some(p => p.did) && el('p', {className: 'note', textContent: T('psa_note')}),
+    rows.some(p => p.did > 0 && p.did < 0x10000) && el('p', {className: 'note', textContent: T('psa_note')}),
+    rows.some(p => p.did === 0x10000) && el('p', {className: 'note', textContent: T('ev_note')}),
   ] : [el('p', {className: 'note', textContent: T('obd_values_wait')})]);
   if ($('v_now')) $('v_now').textContent = speed >= 5 && burning > 0 ? use(burning / speed * 100) : written(PID.FUEL_RATE, burning);
   const rpm = now.RPM;
@@ -213,7 +214,36 @@ function faults() {
     });
     if (ecus.length) { if (clear.partial || trip?.outcome === 'failed') out.push(line(T('obd_diag_partial'), 'bad')); out.push(line(T('obd_diag_readiness_note'))); }
   }
-  return [...out, ...tests(d.tests, on, by), ...functions(on)];
+  return [...out, ...tests(d.tests, on, by), ...units(state.scan, on), ...functions(on)];
+}
+
+/** Tutte le centraline: quelle con guasti per prime. */
+function units(s, on) {
+  const out = [el('h2', {textContent: T('ecus_title')})], ask = (key, what) => el('div', {className: 'buttons'}, button(T(key), () => api('ask', {what: [what]})));
+  if (!s) return [...out, line(T('ecus_hint')), on && ask('ecus_scan', 'scan')];
+  if (s.running) out.push(plain(T('ecus_progress', s.done, s.total, s.found.length), 'off'));
+  else if (!s.total) return [...out, plain(T('ecus_unsupported'), 'off')];
+  else {
+    const bad = s.found.filter(u => u.faults.length).length;
+    out.push(s.found.length ? plain(T('ecus_summary', s.found.length, bad), bad ? 'wait' : 'ok') : plain(T('ecus_none'), 'off'));
+    if (s.done < s.total) out.push(line(T('ecus_cut'), 'wait'));
+  }
+  for (const u of [...s.found].sort((a, b) => !a.faults.length - !b.faults.length)) {
+    out.push(el('h3', {textContent: `${T('ecu_' + (u.kind || 'other'))} · ${u.address}`}));
+    const part = u.info.F187 || u.info.F191, software = u.info.F189 || u.info.F195;
+    if (part || software) out.push(line([part && T('ecus_part', part), software && T('ecus_software', software)].filter(Boolean).join(' · ')));
+    if (u.outcome === 'unsupported') out.push(plain(T('ecus_refused'), 'off'));
+    else if (u.outcome !== 'ok') out.push(plain(T('obd_dtc_failed'), 'bad'));
+    else if (!u.faults.length) out.push(plain(T(u.partial ? 'obd_diag_partial' : 'obd_diag_no_codes'), u.partial ? 'bad' : 'ok'));
+    for (const f of u.faults) {
+      const now = f.status & 1, type = common.faultTypes[f.type];
+      out.push(el('button', {className: 'code', onclick: () => api('search', {code: f.code})}, el('b', {textContent: `${f.code}-${hex(f.type)}`}), state.names[f.code] || '',
+        el('small', {className: now ? 'bad' : 'off', textContent: ' · ' + [T(now ? 'ecu_state_present' : f.status & 8 ? 'ecu_state_stored' : 'ecu_state_pending'), type && T('fault_' + type)].filter(Boolean).join(' · ')})));
+    }
+    if (u.faults.length && u.partial) out.push(line(T('obd_diag_partial'), 'bad'));
+  }
+  if (s.running) out.push(ask('ecus_stop', 'stop')); else if (on) out.push(ask('ecus_again', 'scan'));
+  return out;
 }
 
 const bank = (key, n) => T('obd_mid_bank', T(key), n + 1);

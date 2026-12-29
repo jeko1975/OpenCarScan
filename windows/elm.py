@@ -10,13 +10,18 @@ import time
 from collections import namedtuple
 from pathlib import Path
 
+import centraline
+
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 COMMON = json.loads((HERE / "web/comuni.json").read_text(encoding="utf-8"))
 
 PIDS = COMMON["pids"]
 BY_ID = {p["id"]: p for p in PIDS}
 STANDARD = [p for p in PIDS if not p["did"]]
-PSA_PIDS = [p for p in PIDS if p["did"]]
+EV_DID = 0x10000  # non e' un DID: valori della batteria di trazione, che si leggono con le tabelle di centraline.py
+PSA_PIDS = [p for p in PIDS if 0 < p["did"] < EV_DID]
+EV_PIDS = [p for p in PIDS if p["did"] == EV_DID]
+TABLES = centraline.Tables(COMMON["units"], COMMON["ev"], PIDS)
 FAST = ("SPEED", "RPM", "LOAD", "THROTTLE", "MAP")
 FREEZE = {p["pid"] & 0xFF: p for p in STANDARD}
 # PID con piu' valori in una risposta: il primo ha il numero del PID, gli altri lo stesso piu' 0x100, 0x200...
@@ -46,6 +51,11 @@ def bare(cmd):
 def allowed(cmd):
     c = bare(cmd)
     return c in AT or c in PSA_REQUESTS or READS.fullmatch(c) is not None
+
+
+def allowed_at(cmd):
+    """In piu', ma solo mentre si parla a una centralina sola (Elm.at): indirizzi e letture delle tabelle."""
+    return bare(cmd) in TABLES.requests or bare(cmd) in TABLES.commands
 
 
 class NoCar(OSError):
@@ -327,6 +337,7 @@ class Elm:
     def __init__(self, port):
         self.port, self.version, self.protocol = port, "", ""
         self.headers = self.headers_refused = self.volts_refused = self.psa_address = False
+        self.target = None  # le richieste vanno (o forse vanno) solo a questa centralina
         self.shared = -1, [], set()
 
     @property
@@ -395,7 +406,7 @@ class Elm:
 
     def adapter_volts(self):
         """Tensione misurata dall'adattatore sulla presa; None se non la sa dire (poi non si richiede)."""
-        if self.volts_refused or self.headers or self.psa_address:
+        if self.volts_refused or self.headers or self.psa_address or self.target:
             return None
         try:
             v = next((float(m[1]) for m in map(VOLTS.fullmatch, self.send("ATRV", 1)) if m), None)
@@ -588,6 +599,95 @@ class Elm:
             if manual and not self._ok("ATFCSM0") and not self._ok("ATFCSM0"):
                 raise AdapterState("l'adattatore non torna al controllo di flusso automatico")
 
+    # ---- una centralina alla volta (sola lettura) ----
+
+    def choose(self, p):
+        """Protocollo di un'elettrica che non risponde alle richieste standard: ATDPN non l'ha detto."""
+        if "OK" not in self.send("ATTP" + p, 2):
+            return False
+        self.protocol = p
+        return True
+
+    def at(self, a, block):
+        """Letture alla sola centralina [a]; alla fine si torna sempre alle richieste standard. None se l'adattatore non sa farlo."""
+        assert not self.headers and not self.psa_address and not self.target
+        base = self.protocol[-1:]
+        if not base or base not in "6789":
+            return None
+        # Certe auto parlano a 11 e a 29 bit sugli stessi fili.
+        other = {"6": "7", "8": "9"}.get(base) if centraline.wide(a) else {"7": "6", "9": "8"}.get(base)
+        self.target = a  # da subito: se la risposta si perde l'indirizzo potrebbe essere cambiato
+        try:
+            if not all("OK" in self.send(c, 2) for c in (["ATTP" + other] if other else []) + centraline.turn_on(a) + centraline.flow(a) + ["ATFCSM1"]):
+                return None
+            return block()
+        finally:
+            self._leave(a, base, other)
+
+    def _leave(self, a, base, switched):
+        for _ in range(2):
+            # Tutti, anche se uno non riesce: chi non conosce ATFCSM non l'ha neanche acceso.
+            done = [self._ok("ATFCSM0"), not a.ext or self._ok("ATCEA"), not centraline.wide(a) or self._ok("ATCP18"), not switched or self._ok("ATTP" + base),
+                    self._ok("ATSHDB33F1" if base in "79" else "ATSH7DF"), self._ok("ATAR") or self._ok("ATCRA")]
+            if all(done):
+                self.target = None
+                return
+        raise AdapterState("l'adattatore non torna alle richieste standard")
+
+    def ask(self, cmd):
+        """Risposta della centralina di [at]; «aspetta» (7F .. 78) e poi niente: si richiede."""
+        assert self.target
+        wait = f"7F{cmd[:2]}78"
+        for _ in range(3):
+            lines = self.send(cmd, 5)
+            if wait not in lines or any(l != wait and not l.startswith("NODATA") for l in lines):
+                break
+        return parse(int(cmd[:2], 16), lines, True)
+
+    def present_units(self, slots):
+        """Quali rispondono: un solo ritorno alle richieste standard per tutto il gruppo. Le BMW (indirizzo nel messaggio) si danno per presenti."""
+        assert not self.headers and not self.psa_address and not self.target
+        direct, extended = [s for s in slots if not s.address.ext], [s for s in slots if s.address.ext]
+        out = []
+        if not direct:
+            return extended
+        try:
+            for s in direct:
+                self.target = s.address
+                if all("OK" in self.send(c, 2) for c in centraline.turn_on(s.address)) and \
+                        any(l.startswith(("7F19", "5902", "0:59")) for l in self.send(centraline.FAULTS, 5)):
+                    out.append(s)
+        finally:
+            self._leave(direct[-1].address, self.protocol[-1:], None)
+        return out + extended
+
+    def unit(self, slot):
+        """Guasti e nome del ricambio della centralina; None se a quell'indirizzo non c'e' nessuno."""
+        def block():
+            r = self.ask(centraline.FAULTS)
+            if not r.messages and not r.refused and r.outcome != FAILED:
+                return None
+            info = {}
+            for did in centraline.INFO:
+                b = next((m.bytes for m in self.ask(f"22{did:04X}").messages if len(m.bytes) > 3 and number(m.bytes[1:3]) == did), None)
+                t = b and centraline.text(b[3:])
+                if t:
+                    info[f"{did:04X}"] = t
+            if r.outcome == FAILED and not info and slot.address.ext:  # un disturbo e nient'altro
+                return None
+            good = [m.bytes for m in r.messages if len(m.bytes) >= 3 and m.bytes[1] == 2]
+            four = [b[i:i + 4] for b in good for i in range(3, len(b) - 3, 4)]
+            faults = list(dict.fromkeys((c, b[2], b[3]) for b in four if b[3] & centraline.MASK and (c := dtc(b[0], b[1]))))
+            return {"address": centraline.short(slot.address), "kind": slot.kind, "outcome": FAILED if r.outcome == OK and not good else r.outcome,
+                    "faults": [{"code": c, "type": t, "status": s} for c, t, s in faults], "partial": r.garbled or any((len(b) - 3) % 4 for b in good), "info": info}
+        return self.at(slot.address, block)
+
+    def ev(self, read):
+        """Valori di una richiesta della batteria di trazione, solo dentro [at]."""
+        echo = [int(read.cmd[:2], 16) + 0x40] + hex_bytes(read.cmd[2:])
+        data = next((m.bytes[len(echo):] for m in self.ask(read.cmd).messages if m.bytes[:len(echo)] == echo), None)
+        return {f.id: v for f in read.fields if data is not None and (v := TABLES.decode(f, data)) is not None}
+
     # ---- basso livello ----
 
     def mode01(self, pid, timeout):
@@ -610,7 +710,7 @@ class Elm:
 
     def send(self, cmd, timeout):
         """Righe della risposta senza spazi, eco e messaggi di servizio."""
-        if not allowed(cmd):
+        if not (allowed(cmd) or self.target and allowed_at(cmd)):
             raise ValueError(f"Comando OBD non ammesso (sola lettura): {cmd!r}")
         return self._exchange(cmd, timeout)
 
@@ -622,7 +722,8 @@ class Elm:
     def _exchange(self, cmd, timeout):
         echo = bare(cmd)
         # Una richiesta standard non va mai alla sola centralina PSA, e viceversa.
-        assert echo.startswith("AT") or (echo in PSA_REQUESTS) == self.psa_address, f"{cmd} all'indirizzo sbagliato"
+        right = echo in TABLES.requests if self.target else echo in PSA_REQUESTS if self.psa_address else echo not in PSA_REQUESTS | TABLES.requests
+        assert echo.startswith("AT") or right, f"{cmd} all'indirizzo sbagliato"
         while self.port.read(0):  # avanzi di una risposta arrivata in ritardo
             pass
         self.port.write(cmd.encode("ascii") + b"\r")

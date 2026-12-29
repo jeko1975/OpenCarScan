@@ -9,6 +9,8 @@
 With an ELM327 adapter in the car's OBD socket it shows the engine values and explains why the warning light is on.
 
 - **Trouble codes explained**: stored, pending and permanent, the values saved when the fault happened, emission readiness checks and the control unit's own tests.
+- **All the control units**, not just the engine: ABS, airbag, steering, dashboard, body and more, each with its faults, what kind of fault it is, whether it is there now, and its part number.
+- **Electric cars**: charge, health, voltage, current, power, temperatures and cell voltages of the traction battery, on about 45 models.
 - **26 animated dashboards**, ten of them inspired by famous cars, on the phone, in the car and on the PC.
 - **Every standard value** we could find a verified formula for, more than 140, plus the consumption right now.
 - **Trips**: record every value with its time, then see distance, times, fuel, cost and 0 to 100 km/h, play the trip back on the dashboard, export it as CSV, or send it to another phone or PC. Android keeps recording with the screen off.
@@ -64,6 +66,14 @@ Build with `windows/build.ps1` (Python 3.14). The window is a page the program s
 - 2,146 maker-specific P1 codes are recognised in 16 lists, chosen by the make of the car. We found no free lists for Fiat, Renault, Geely and pre-PSA Opel.
 - On Peugeot, Citroën, DS and recent Opel it also tries to read the engine control unit's codes that are outside standard OBD. Never tried on a car.
 
+## All control units and electric cars
+
+- **Scan all control units** asks each address used by the make of the car; when we have no list for the make it tries all the usual ones. It takes from a few seconds to a few minutes, with the car standing still.
+- Some units won't answer: they may be on pins of the socket an ordinary ELM327 can't reach, behind a gateway that blocks them, or want a diagnostic session, which the app never opens.
+- Clearing codes still works only through standard OBD: faults of the other units are shown, not cleared.
+- **Traction battery**: Hyundai, Kia, Volkswagen group, Nissan, Renault, BMW and others, chosen by make and model in the garage. The values come from the open data of the [OBDb](https://github.com/OBDb) project.
+- Tried only with the simulator: nobody has checked them on a real car yet.
+
 A code names the part involved, not the cause: have it checked before replacing anything.
 
 ## Privacy
@@ -79,8 +89,9 @@ No statistics and no server of ours. The VIN stays on the device. Only the name 
 | `windows/` | The Windows app (Python, WebView2) and its tests |
 | `tools/stili.py` | The dashboards: drawn here once for every version |
 | `tools/codici.py` | The list of maker-specific codes |
+| `tools/ev.py` | The table of the electric cars' battery values, from the OBDb data |
 | `tools/comuni.py` | Takes texts, values and descriptions from the Android sources for Windows, so they stay the same |
 | `branding/` | Logo and icons; `genera.py` draws them all |
 
 The OBD part was born inside [OpenBoxAuto](https://github.com/jeko1975/OpenBoxAuto). Licence: [GPL-3.0](LICENSE); the sources of the codes are in
-[NOTICE-dtc.txt](android/app/src/main/resources/dev/opencarscan/obd/NOTICE-dtc.txt). USB on Android uses [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android) (MIT). OpenCarScan is not affiliated with any car or adapter maker: names and trademarks belong to their owners.
+[NOTICE-dtc.txt](android/app/src/main/resources/dev/opencarscan/obd/NOTICE-dtc.txt). The electric cars' data in `ev.txt` come from [OBDb](https://github.com/OBDb), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), reduced to a table by `tools/ev.py`. USB on Android uses [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android) (MIT). OpenCarScan is not affiliated with any car or adapter maker: names and trademarks belong to their owners.

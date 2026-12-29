@@ -6,7 +6,8 @@ collegamento. Con [scenario] risponde in un altro modo: FAULTS, CLEAN, UNSUPPORT
 import math
 import time
 
-from elm import FAULTS, hex_bytes
+import centraline
+from elm import FAULTS, TABLES, hex_bytes
 
 VIN = "L6T000000S0000001"
 SUPPORTED = {0x01, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x15, 0x1F, 0x21, 0x23, 0x2E, 0x2F, 0x30, 0x31, 0x33, 0x34,
@@ -38,7 +39,8 @@ def chunk(s, n):
 
 
 class Simulator:
-    def __init__(self, scenario="FAULTS", psa=False, parked=False, slow=True):
+    def __init__(self, scenario="FAULTS", psa=False, parked=False, slow=True, ev=None):
+        self.ev = ev  # auto elettrica (centraline.Car) di cui fa anche la batteria di trazione
         self.scenario, self.psa, self.parked, self.slow = scenario, psa, parked, slow
         self.bus = scenario in ("KLINE", "ISO")
         self.ecus = 2 if scenario in ("MULTI", "MIXED", "CLONE", "CAN29") else 1
@@ -49,6 +51,7 @@ class Simulator:
     def _reset(self):
         self.echo = self.spaces = True
         self.headers = self.searched = self.psa_address = self.flow = False
+        self.target = ""  # dopo ATSH verso una centralina sola
 
     def open(self):
         self.wait(0.4)
@@ -100,10 +103,13 @@ class Simulator:
             elif c in ("ATH0", "ATH1"):
                 self.headers = c == "ATH1"
             elif c.startswith("ATSH"):
-                self.psa_address = c == "ATSH6A8"
+                self.target = "" if c in ("ATSH7DF", "ATSHDB33F1") else c[4:]
+                self.psa_address = self.psa and self.target == "6A8"
             elif c in ("ATFCSM0", "ATFCSM1"):
                 self.flow = c == "ATFCSM1"
             return "OK"
+        if self.target and not self.psa_address:
+            return "\r".join(map(self.fmt, self.render(self.unit(c), False)))
         if self.psa_address or c.startswith("22"):
             if not (self.psa and self.psa_address):
                 return "NO DATA"
@@ -206,6 +212,33 @@ class Simulator:
         good = lambda t: t[:4] + "0" * 12 if self.cleared else t.replace("C2AA", "4C00") if self.scenario == "CLEAN" else t
         return [(0, "46" + "".join(f"{mid:02X}{good(t)}" for t in have[mid]))]
 
+    def unit(self, c):
+        """Le centraline finte: motore, cambio, ABS, quadro e un climatizzatore che non dice i guasti; piu' la batteria di [ev]."""
+        read = self.ev and next((r for r in self.ev.reads if r.cmd == c and r.address.tx.endswith(self.target)), None)
+        name = {"7E0": "SIM-ENGINE-01", "7E1": "SIM-GEARBOX-02", "760": "SIM-ABS-03", "720": "SIM-CLUSTER-04", "733": "SIM-CLIMATE-05"}.get(self.target)
+        if read:
+            return [(0, f"{int(c[:2], 16) + 64:02X}{c[2:]}{self.battery(read)}")]
+        if not name:
+            return []
+        if c == centraline.FAULTS:
+            bad = {"7E0": "".join(x + "002F" for x in STORED.get(self.scenario, [[]])[0]), "760": "40351309C1008708", "720": "D1401604"}.get(self.target, "")
+            return [(0, "7F1911" if self.target == "733" else "5902FF" + ("" if self.cleared else bad))]
+        text = {"22F187": name, "22F189": f"V0{name[-1]}.10"}.get(c)
+        return [(0, f"62{c[2:]}{text.encode().hex().upper()}" if text else "7F2231")]
+
+    def battery(self, read):
+        """I valori messi nei bit che dice la tabella."""
+        t, speed = time.monotonic() - self.start, int(self.mode01(0x0D), 16)
+        now = {"ODOMETER": 23456, "SPEED": speed, "EV_SOC": 68 - t / 120, "EV_SOH": 96, "EV_VOLTAGE": 372 - speed * 0.1, "EV_RANGE": 291 - t / 60,
+               "EV_CURRENT": 1.5 + speed * 0.7 + (18 * math.sin(t / 4) if speed else 0), "EV_TEMP": 25, "EV_TEMP_MAX": 27, "EV_TEMP_MIN": 24, "EV_CELL_MAX": 3.84, "EV_CELL_MIN": 3.82}
+        size, whole = (max(f.bit + f.length for f in read.fields) + 7) // 8, 0
+        for f in read.fields:
+            n = round((now[f.id] - f.add) / f.scale) & (1 << f.length) - 1
+            if f.little:
+                n = int.from_bytes(n.to_bytes(f.length // 8, "little"), "big")
+            whole |= n << size * 8 - f.bit - f.length
+        return f"{whole:0{size * 2}X}"
+
     def psa_answer(self, did):
         """Centralina motore PSA: una diesel con filtro e AdBlue; quello che non ha lo rifiuta (31)."""
         t = time.monotonic() - self.start
@@ -241,7 +274,7 @@ class Simulator:
             0x2F: byte(max(5.0, 62 - t / 900) * 255 / 100), 0x42: word(self.volts() * 1000), 0x0F: byte(64),
             0x11: byte(0 if still else load * 0.8 * 255 / 100), 0x0B: byte(30 + load * 1.9), 0x33: byte(100),
             0x3C: word((min(620, 60 + t * 6) + load * 2 + 40) * 10), 0x5C: byte(min(98, 20 + t * 0.45) + 40), 0x46: byte(52),
-            0x10: word((2.3 + speed * 0.10 + (0 if still else load * 0.18)) * 100), 0x51: "04" if self.scenario == "DIESEL" else "01",
+            0x10: word((2.3 + speed * 0.10 + (0 if still else load * 0.18)) * 100), 0x51: "08" if self.ev else "04" if self.scenario == "DIESEL" else "01",
             0x06: byte(128 + 4 * math.sin(t / 3)), 0x07: "84", 0x0E: byte((8 if still else 30 - load * 0.3) * 2 + 128), 0x15: byte(130 + 12 * math.sin(t / 5)) + "FF",
             0x1F: word(t), 0x21: "0000", 0x4D: "0000", 0x23: word((40 + load * 1.6) * 10), 0x2E: byte(0 if still else load * 0.9), 0x30: "0E",
             0x31: word(412 + t // 60), 0x34: word(32768 * (1 + 0.03 * math.sin(t))) + "8000", 0x43: word(load * 0.9 * 255 / 100), 0x44: "8000",

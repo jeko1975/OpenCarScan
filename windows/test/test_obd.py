@@ -4,11 +4,13 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(ROOT / "windows"))
 
+import centraline
 import codici
 import elm
 import porte
@@ -111,7 +113,7 @@ class Protocol(unittest.TestCase):
 class ReadOnly(unittest.TestCase):
     def test_same_list_as_android(self):
         src = (KOTLIN / "Elm327.kt").read_text(encoding="utf-8")
-        block = src[src.index("private val AT = setOf"):src.index("/** Mode 09 solo")]
+        block = src[src.index("private val AT = setOf"):src.index("/** Letture di [Ecus]")]
         self.assertEqual(set(re.findall(r'"(AT\w+)"', block)) | {"ATTP" + p for p in re.search(r'PROTOCOLS = "(\d+)"', src)[1]}, elm.AT)
         psa = (KOTLIN / "Psa.kt").read_text(encoding="utf-8")
         log = re.search(r"LOG_ONLY: List<Int> = listOf\((.*?)\)", psa)[1]
@@ -201,6 +203,70 @@ class Diagnosis(unittest.TestCase):
         self.assertEqual((["P1435"], True), (lambda r: ([c for c, _ in r["codes"]], r["partial"]))(elm.uds_codes(["00B", "0:5902FF143513"])[0]))
 
 
+class Units(unittest.TestCase):
+    """Tutte le centraline e batteria delle elettriche (centraline.py)."""
+
+    def test_units(self):
+        e = car("FAULTS")
+        want = {"7E0", "7E1", "7E3", "720", "733", "760", "761"}
+        here = e.present_units([s for s in centraline.ALL11 if s.address.tx in want])
+        self.assertEqual({"7E0", "7E1", "720", "733", "760"}, {s.address.tx for s in here})
+        by = {u["address"]: u for u in map(e.unit, here)}
+        self.assertEqual(["P0133", "P0420"], [f["code"] for f in by["7E0"]["faults"]])
+        self.assertEqual("SIM-ENGINE-01", by["7E0"]["info"]["F187"])
+        self.assertEqual(("ok", []), (by["7E1"]["outcome"], by["7E1"]["faults"]))
+        self.assertEqual("unsupported", by["733"]["outcome"])
+        self.assertEqual([("C0035", 0x13, 9), ("U0100", 0x87, 8)], [tuple(f.values()) for f in by["760"]["faults"]])
+        self.assertIsNone(e.target)
+        self.assertIsNotNone(e.read(RPM))
+
+    def test_battery(self):
+        self.assertGreaterEqual(len(elm.TABLES.cars), 30)
+        for c in elm.TABLES.cars:
+            e = car("FAULTS", ev=c)
+            for r in c.reads:
+                got = e.at(r.address, lambda: e.ev(r))
+                self.assertEqual({f.id for f in r.fields}, set(got), (c.names, r.cmd))
+                for k, v, near in (("EV_SOC", 68, 1), ("EV_CELL_MAX", 3.84, 0.011), ("EV_TEMP_MIN", 24, 0.5), ("ODOMETER", 23456, 1)):
+                    self.assertAlmostEqual(v, got.get(k, v), delta=near, msg=c.names)
+            self.assertIsNotNone(e.read(RPM))
+
+    def test_names(self):
+        t = elm.TABLES
+        self.assertIsNotNone(t.car("Hyundai", "IONIQ 5"))
+        self.assertIs(t.car("Volkswagen", "ID.4"), t.car("volkswagen", "id.4 pro"))
+        self.assertIsNot(t.car("BMW", "iX"), t.car("BMW", "iX3"))
+        for no in (("BMW", "X3"), ("Geely", "Starray"), ("Hyundai", ""), ("Ford", "Mustang")):
+            self.assertIsNone(t.car(*no), no)
+        self.assertFalse([m for m in ("Golf", "500", "Corsa", "208", "Kona", "ZS", "up!", "XC40") if centraline.surely(m)])
+        self.assertTrue(all(map(centraline.surely, ("e-Golf", "500e", "Corsa-e", "e-208", "Kona Electric", "ZS EV", "e-up!", "XC40 Recharge", "ID.3", "IONIQ 5", "Leaf"))))
+        self.assertEqual((239, 231, 0), tuple(len(t.slots(*x)) for x in (("", "A7"), ("Geely", "6"), ("Audi", "A3"))))
+
+    def test_read_only(self):
+        t = elm.TABLES
+        self.assertFalse([c for c in t.requests if not re.fullmatch(r"19020D|21[0-9A-F]{2}|22[0-9A-F]{4}", c)])
+        self.assertFalse([c for c in t.commands if not c.startswith(("ATSH", "ATCRA", "ATCP", "ATCEA", "ATFCSH", "ATFCSD"))])
+        self.assertFalse([c for c in (t.requests - elm.PSA_REQUESTS) | (t.commands - elm.AT) if elm.allowed(c)])
+        e = car("FAULTS")
+        for c in ("19020D", "22F187", "ATSH7E4"):
+            with self.assertRaises(ValueError):
+                e.send(c, 0.1)
+        for c in ("14FFFFFF", "1003", "2EF19000", "3101FF00", "04"):
+            with self.assertRaises(ValueError):
+                e.at(centraline.Address("7E0", "7E8", ""), lambda: e.send(c, 0.1))
+        with self.assertRaises(AssertionError):
+            e.at(centraline.Address("7E0", "7E8", ""), lambda: e.send("010C", 0.1))
+        self.assertIsNotNone(e.read(RPM))
+
+    def test_same_as_android(self):
+        src = (KOTLIN / "Ecus.kt").read_text(encoding="utf-8")
+        self.assertIn(f'FAULTS = "{centraline.FAULTS}"', src)
+        self.assertEqual([int(x, 16) for x in re.search(r"INFO: List<Int> = listOf\((.*?)\)", src)[1].split(", ")], list(centraline.INFO))
+        self.assertEqual({int(a, 16): b for a, b in re.findall(r'0x(\w\w) to "(\w+)"', src)}, centraline.NAMES29)
+        ev = (KOTLIN / "Ev.kt").read_text(encoding="utf-8")
+        self.assertIn(centraline.SHARED.pattern, ev)
+
+
 class Names(unittest.TestCase):
     def test_describe(self):
         d = codici.describe
@@ -249,8 +315,8 @@ class Ports(unittest.TestCase):
 
 
 class Car:
-    def make(self):
-        return ""
+    def __init__(self, make="", model=""):
+        self.make, self.model = lambda: make, lambda: model
 
     def vin_read(self, vin, key):
         self.vin = vin
@@ -299,6 +365,49 @@ class Reading(unittest.TestCase):
         finally:
             o.stop()
         self.assertFalse(o.worker.is_alive())
+
+    def session(self, simulator, car, look, ask=()):
+        lines = []
+        o = Obd(lines.append, car, lambda key: simulator() if key else None)
+        try:
+            o.choose("prova", "Prova")
+            end = time.monotonic() + 15
+            while time.monotonic() < end and not look(o.state):
+                if ask and o.state["status"] == "CONNECTED":
+                    o.ask(*ask)
+                    ask = ()
+                o.wait(o.version, 0.2)
+            self.assertTrue(look(o.state), (o.state, lines))
+            return o.state
+        finally:
+            o.stop()
+
+    def test_electric(self):
+        """Prima con le richieste standard, poi un'auto che risponde solo dalla batteria."""
+        leaf = elm.TABLES.car("Nissan", "Leaf")
+
+        class Mute(Simulator):
+            def answer(self, c):
+                return "NO DATA" if c[:2] in ("01", "03", "07", "09", "0A") and not c.startswith("AT") else super().answer(c)
+        s = self.session(lambda: Simulator(slow=False, ev=leaf), Car("Nissan", "Leaf"), lambda s: s["values"].get("EV_POWER") is not None and s["scan"] and not s["scan"]["running"], ["scan"])
+        self.assertTrue({"EV_SOC", "EV_POWER", "SPEED"} <= set(s["supported"]))
+        s = self.session(lambda: Mute(slow=False, ev=leaf), Car("Nissan", "Leaf"), lambda s: s["values"].get("EV_SOC"))
+        self.assertIn("EV_SOC", s["supported"])
+        self.assertNotIn("RPM", s["supported"])
+
+    def test_scan(self):
+        s = self.session(lambda: Simulator(slow=False), Car("Ford", "Focus"), lambda s: s["scan"] and not s["scan"]["running"] and s["scan"]["total"], ["scan"])
+        self.assertEqual(s["scan"]["total"], s["scan"]["done"])
+        self.assertEqual({"7E0", "7E1", "720", "733", "760"}, {u["address"] for u in s["scan"]["found"]})
+
+    def test_psa_goes_on(self):
+        """I valori PSA si rileggono durante il giro: nella 0.3.0 la lettura si fermava li'."""
+        import obd
+        with unittest.mock.patch.object(obd, "PSA_STEP", 0.01):
+            end = []
+            s = self.session(lambda: Simulator("DIESEL", psa=True, slow=False), Car("Peugeot", "3008"), lambda s: end.append(s["status"]) or len(end) > 60)
+        self.assertNotIn("ERROR", end)
+        self.assertIn("PSA_ODOMETER", s["supported"])
 
 
 if __name__ == "__main__":

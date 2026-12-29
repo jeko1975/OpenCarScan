@@ -165,6 +165,10 @@ def build():
     styles = [{"id": i, "label": a, "hint": b} for i, a, b in re.findall(r'Style\("(\w+)", R\.string\.(\w+), R\.string\.(\w+)\)', kotlin("ObdDashStyle"))]
     names = quoted(between(kotlin("ObdTransport"), "fun looksLikeObd", ".any"))
     dtc = [l for l in (APP / "resources/dev/opencarscan/obd/dtc.txt").read_text(encoding="utf-8").splitlines() if l and l[0] != "#"]
+    lines = lambda f: [l for l in (APP / f"resources/dev/opencarscan/obd/{f}").read_text(encoding="utf-8").splitlines() if l and l[0] != "#"]
+    ev, units = lines("ev.txt"), lines("moduli.txt")
+    kinds = {s.partition(":")[2] for l in units if l.startswith("make") for s in l.split("|")[2].split(" ")} - {""}
+    names2 = {f"ecu_{k}" for k in kinds} | {"fault_" + l.split("|")[2] for l in units if l.startswith("fault")}
     assert len(parts) > 140 and len(faults) == 25 and len(specific) > 60 and len(groups) > 180 and len(models) > 20 and len(makes) > 120
     assert len(wmi) > 90 and len(uas) == diag.count(" to Uas(") and len(styles) == 26 and "ELM" in names
     langs = {"en": texts("values")} | {l: texts(f"values-{l}") for l in ("it", "fr", "de", "es")}
@@ -172,11 +176,14 @@ def build():
         # Un testo che non cambia da lingua a lingua sta solo in values.
         t |= {k: v for k, v in langs["en"].items() if k not in t} | EXTRA[l]
         assert t.keys() == langs["en"].keys() | EXTRA["en"].keys() and EXTRA[l].keys() == EXTRA["en"].keys(), l
+        missing = names2 - t.keys()
+        assert not missing, (l, missing)
         missing = {*parts.values(), *faults.values(), *specific.values(), *groups.values()} - t.keys()
         assert not missing, (l, missing)
     return json.dumps({
         "version": re.search(r'versionName = "([^"]+)"', (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8"))[1],
         "texts": langs, "pids": pids(), "uas": uas, "styles": styles, "names": names,
+        "ev": ev, "units": units, "faultTypes": {int(t, 16): l.split("|")[2] for l in units if l.startswith("fault") for t in l.split("|")[1].split(" ")},
         "makes": makes, "models": models, "wmi": wmi,
         "dtc": {"parts": parts, "faults": faults, "specific": specific, "psa": groups, "table": dtc},
     }, ensure_ascii=False, indent=1) + "\n"

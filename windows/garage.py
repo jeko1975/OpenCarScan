@@ -55,6 +55,9 @@ class Garage:
         c = car or self.current
         return (c["make"] or vin_make(c["vin"])) if c else ""
 
+    def model(self):
+        return self.current["model"] if self.current else ""
+
     def year(self, car=None):
         c = car or self.current
         return (c["year"] or vin_year(c["vin"])) if c else 0

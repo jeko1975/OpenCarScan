@@ -13,7 +13,7 @@ from pathlib import Path
 
 import codici
 import porte
-from elm import BY_ID, COMMON
+from elm import BY_ID, COMMON, EV_DID
 from garage import Garage, years
 from obd import Log, Obd
 from registra import FUEL, Recorder, csv, litres_per_hour, read, trip
@@ -56,9 +56,9 @@ class App:
         if car and s["odometer"] and g.prefs["adapter"]["key"] != "sim" and s["odometer"] > car["km"] + 1:
             g.update(km=round(s["odometer"]))
             car = g.current
-        psa = any(p["did"] and p["id"] in (s["supported"] or []) for p in COMMON["pids"]) or s["device"] != "" and g.prefs["adapter"]["key"] != "sim" and g.psa()
+        psa = any(0 < p["did"] < EV_DID and p["id"] in (s["supported"] or []) for p in COMMON["pids"]) or s["device"] != "" and g.prefs["adapter"]["key"] != "sim" and g.psa()
         d = s["diag"] or {}
-        codes = {c for part in ("stored", "maker", "pending", "permanent") for c, _ in (d.get(part) or {}).get("codes", [])} | set(s["dtcs"] or [])
+        codes = {c for part in ("stored", "maker", "pending", "permanent") for c, _ in (d.get(part) or {}).get("codes", [])} | set(s["dtcs"] or []) | {f["code"] for u in (s["scan"] or {}).get("found", []) for f in u["faults"]}
         burning = litres_per_hour(s["values"], (car or {}).get("fuel") or s["fuel"], (car or {}).get("cc", 0)) if s["status"] == "CONNECTED" else None
         return s | {"psa": psa, "burning": burning, "names": {c: codici.describe(c, self.lang, psa, g.make()) for c in codes},
                     "psaCodes": [c for c in codes if psa and (c in codici.DTC["psa"] or c in codici.PSA)],
@@ -71,7 +71,7 @@ class App:
         return {}
 
     def api_ask(self, q):
-        self.obd.ask(*[w for w in q["what"] if w in ("codes", "diagnosis", "tests", "clear")])
+        self.obd.ask(*[w for w in q["what"] if w in ("codes", "diagnosis", "tests", "clear", "scan", "stop")])
         return {}
 
     def api_ports(self, q):

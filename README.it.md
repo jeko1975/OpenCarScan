@@ -9,6 +9,8 @@
 Con un adattatore ELM327 nella presa OBD dell'auto mostra i valori del motore e spiega perché è accesa la spia.
 
 - **Codici di errore spiegati** in italiano: memorizzati, in attesa e permanenti, i valori salvati al momento del guasto, i controlli sulle emissioni e i test interni della centralina.
+- **Tutte le centraline**, non solo il motore: ABS, airbag, sterzo, quadro, carrozzeria e altre, ognuna coi suoi guasti, che tipo di guasto è, se c'è adesso e il codice del ricambio.
+- **Auto elettriche**: carica, salute, tensione, corrente, potenza, temperature e celle della batteria di trazione, su circa 45 modelli.
 - **26 cruscotti animati**, dieci ispirati ad auto famose, sul telefono, in auto e sul PC.
 - **Tutti i valori standard** di cui abbiamo trovato una formula verificata, più di 140, e il consumo del momento.
 - **Viaggi**: registra ogni valore col suo orario, poi mostra strada, tempi, carburante, costo e 0-100 km/h, rivede il viaggio sul cruscotto, lo esporta in CSV o lo passa a un altro telefono o PC. Su Android registra anche a schermo spento.
@@ -64,6 +66,14 @@ Si compila con `windows/build.ps1` (Python 3.14). La finestra è una pagina che 
 - 2.146 codici P1 dei costruttori sono riconosciuti in 16 elenchi, scelti con la marca dell'auto. Per Fiat, Renault, Geely e le Opel prima di PSA non abbiamo trovato elenchi liberi.
 - Su Peugeot, Citroën, DS e Opel recenti prova a leggere anche i codici della centralina motore fuori dallo standard OBD. Mai provato su un'auto.
 
+## Tutte le centraline e auto elettriche
+
+- **Cerca in tutte le centraline** interroga gli indirizzi usati dalla marca dell'auto; se per la marca non abbiamo un elenco prova tutti quelli soliti. Dura da pochi secondi a qualche minuto, ad auto ferma.
+- Alcune centraline non rispondono: stanno su pin della presa che un normale ELM327 non raggiunge, dietro un gateway che le blocca, o vogliono una sessione di diagnosi, che l'app non apre mai.
+- La cancellazione resta quella dello standard OBD: i guasti delle altre centraline si vedono, non si cancellano.
+- **Batteria di trazione**: Hyundai, Kia, gruppo Volkswagen, Nissan, Renault, BMW e altre, scelte con marca e modello nel garage. I valori vengono dai dati aperti del progetto [OBDb](https://github.com/OBDb).
+- Provate solo col simulatore: su un'auto vera non le ha ancora controllate nessuno.
+
 Un codice dice la parte interessata, non la causa: prima di cambiare un pezzo, falla controllare.
 
 ## Riservatezza
@@ -79,8 +89,9 @@ Nessuna statistica e nessun nostro server. Il telaio (VIN) resta sul dispositivo
 | `windows/` | L'app Windows (Python, WebView2) e le sue prove |
 | `tools/stili.py` | I cruscotti: si disegnano qui, una volta per tutte le versioni |
 | `tools/codici.py` | L'elenco dei codici dei costruttori |
+| `tools/ev.py` | La tabella dei valori della batteria delle elettriche, dai dati OBDb |
 | `tools/comuni.py` | Prende testi, valori e descrizioni dai sorgenti Android per Windows, così restano uguali |
 | `branding/` | Logo e icone; li disegna tutti `genera.py` |
 
 La parte OBD è nata dentro [OpenBoxAuto](https://github.com/jeko1975/OpenBoxAuto). Licenza: [GPL-3.0](LICENSE); le fonti dei codici sono in
-[NOTICE-dtc.txt](android/app/src/main/resources/dev/opencarscan/obd/NOTICE-dtc.txt). L'USB su Android usa [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android) (MIT). OpenCarScan non è legato a nessun costruttore di auto o di adattatori: nomi e marchi sono dei rispettivi proprietari.
+[NOTICE-dtc.txt](android/app/src/main/resources/dev/opencarscan/obd/NOTICE-dtc.txt). I dati delle auto elettriche in `ev.txt` vengono da [OBDb](https://github.com/OBDb), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.it), ridotti a tabella da `tools/ev.py`. L'USB su Android usa [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android) (MIT). OpenCarScan non è legato a nessun costruttore di auto o di adattatori: nomi e marchi sono dei rispettivi proprietari.

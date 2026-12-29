@@ -198,6 +198,7 @@ class Obd:
             self.log(f"protocolli provati uno per uno: {e.protocol if have else 'nessuno risponde'}")
             if not have:
                 self.one_by_one_failed = key
+        ev_named = self.ev_named(key)
         ev_car, ev, ev_km = self.ev_car(key), {}, None
         if not have and ev_car and e.choose("7" if centraline.wide(ev_car.reads[0].address) else "6"):
             # Molte elettriche non rispondono alle richieste standard: ci sono se risponde la batteria.
@@ -250,7 +251,8 @@ class Obd:
         turn = psa_turn = 0
         psa_at = time.monotonic() + PSA_STEP
         faults_at, all_at = time.monotonic() + FAULTS_EVERY, time.monotonic() + FAULTS_ALL
-        while self.running and key == self.key:
+        # Scelta un'altra auto nel garage, o riconosciuta dal telaio: si riparte, se no la sua batteria non si vede.
+        while self.running and key == self.key and self.ev_named(key) is ev_named:
             now = time.monotonic()
             if "clear" in self.wants:
                 self.wants.discard("clear")
@@ -329,15 +331,18 @@ class Obd:
 
     # ---- auto elettriche e tutte le centraline ----
 
+    def ev_named(self, key):
+        """La tabella che spetta a marca e modello di adesso. Il simulatore fa la batteria solo se il nome e' di un'elettrica."""
+        model = self.car.model()
+        return elm.TABLES.car(self.car.make(), model) if key != "sim" or centraline.surely(model) else None
+
     def ev_car(self, key):
         """La tabella della batteria di quest'auto; None se non c'e' o se l'adattatore non sa cambiare indirizzo."""
         if key == self.ev_refused:
             return None
         if key == "sim":
-            # Il simulatore fa la batteria dell'auto scelta, se e' un'elettrica.
-            self.port.ev = elm.TABLES.car(self.car.make(), self.car.model()) if centraline.surely(self.car.model()) else None
-            return self.port.ev
-        return elm.TABLES.car(self.car.make(), self.car.model())
+            self.port.ev = self.ev_named(key)
+        return self.ev_named(key)
 
     def alone(self, key, block):
         try:

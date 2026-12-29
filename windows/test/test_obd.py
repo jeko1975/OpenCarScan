@@ -395,6 +395,19 @@ class Reading(unittest.TestCase):
         self.assertIn("EV_SOC", s["supported"])
         self.assertNotIn("RPM", s["supported"])
 
+    def test_model_chosen_later(self):
+        """Prima ci si collega, poi si sceglie l'auto: la batteria compare senza ricollegarsi a mano."""
+        who, leaf = ["", ""], elm.TABLES.car("Nissan", "Leaf")
+        garage = Car("", "")
+        garage.make, garage.model = lambda: who[0], lambda: who[1]
+
+        def look(s):
+            if s["status"] == "CONNECTED" and s["dtcs"] and not who[0]:
+                self.assertNotIn("EV_SOC", s["supported"])
+                who[:] = "Nissan", "Leaf"
+            return s["values"].get("EV_SOC")
+        self.session(lambda: Simulator(slow=False, ev=leaf), garage, look)
+
     def test_scan(self):
         s = self.session(lambda: Simulator(slow=False), Car("Ford", "Focus"), lambda s: s["scan"] and not s["scan"]["running"] and s["scan"]["total"], ["scan"])
         self.assertEqual(s["scan"]["total"], s["scan"]["done"])

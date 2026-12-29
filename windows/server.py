@@ -4,16 +4,19 @@ import os
 import re
 import secrets
 import threading
+import time
 import urllib.parse
 import webbrowser
+import winsound
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import codici
 import porte
-from elm import COMMON
+from elm import BY_ID, COMMON
 from garage import Garage, years
 from obd import Log, Obd
+from registra import FUEL, Recorder, csv, litres_per_hour, read, trip
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml"}
@@ -25,11 +28,14 @@ PAGES = {"bluetooth": "ms-settings:bluetooth", "wifi": "ms-settings:network-wifi
 class App:
     """Lo stato dell'app: preferenze, auto e collegamento. [window]: full() e save(nome, testo), della finestra vera."""
 
-    def __init__(self, data, web, lang, fahrenheit=False):
-        self.data, self.web, self.lang, self.fahrenheit, self.window = Path(data), Path(web), lang, fahrenheit, None
+    def __init__(self, data, web, lang, fahrenheit=False, miles=False):
+        self.data, self.web, self.lang, self.fahrenheit, self.miles, self.window = Path(data), Path(web), lang, fahrenheit, miles, None
         self.data.mkdir(parents=True, exist_ok=True)
         self.garage, self.log = Garage(data), Log(data)
-        self.obd = Obd(self.log, self.garage)
+        self.recorder = Recorder(data, self.garage, self.log)
+        self.obd = Obd(self.log, self.garage, recorder=self.recorder)
+        self.obd.limits = lambda: self.garage.prefs["alerts"]
+        self.obd.alarm = lambda: self.garage.prefs["sound"] and winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
         self.connect()
 
     def connect(self):
@@ -40,20 +46,25 @@ class App:
     # ---- chiamate della pagina: api_<nome>(richiesta) ----
 
     def api_start(self, q):
-        return {"lang": self.lang, "fahrenheit": self.fahrenheit, "years": years()}
+        return {"lang": self.lang, "fahrenheit": self.fahrenheit, "miles": self.miles, "years": years()}
 
     def api_now(self, q):
         """Lo stato appena cambia, con la descrizione di ogni codice."""
         s = self.obd.wait(q.get("version"), 8)
         g = self.garage
         car = g.current
+        if car and s["odometer"] and g.prefs["adapter"]["key"] != "sim" and s["odometer"] > car["km"] + 1:
+            g.update(km=round(s["odometer"]))
+            car = g.current
         psa = any(p["did"] and p["id"] in (s["supported"] or []) for p in COMMON["pids"]) or s["device"] != "" and g.prefs["adapter"]["key"] != "sim" and g.psa()
         d = s["diag"] or {}
         codes = {c for part in ("stored", "maker", "pending", "permanent") for c, _ in (d.get(part) or {}).get("codes", [])} | set(s["dtcs"] or [])
-        return s | {"psa": psa, "names": {c: codici.describe(c, self.lang, psa, g.make()) for c in codes},
+        burning = litres_per_hour(s["values"], (car or {}).get("fuel") or s["fuel"], (car or {}).get("cc", 0)) if s["status"] == "CONNECTED" else None
+        return s | {"psa": psa, "burning": burning, "names": {c: codici.describe(c, self.lang, psa, g.make()) for c in codes},
                     "psaCodes": [c for c in codes if psa and (c in codici.DTC["psa"] or c in codici.PSA)],
                     "car": car and car | {"makeShown": g.make(), "yearShown": g.year()}, "cars": [c | {"makeShown": g.make(c)} for c in g.prefs["cars"]],
-                    "adapterKey": g.prefs["adapter"]["key"], "adapterName": g.prefs["adapter"]["name"], "style": g.prefs["style"], "temp": g.prefs["temp"]}
+                    "adapterKey": g.prefs["adapter"]["key"], "adapterName": g.prefs["adapter"]["name"], "style": g.prefs["style"], "temp": g.prefs["temp"],
+                    "recording": self.recorder.status} | {k: g.prefs[k] for k in ("units", "record", "alerts", "sound", "chart")}
 
     def changed(self):
         self.obd.publish()
@@ -85,14 +96,60 @@ class App:
             self.garage.save(style=q["style"])
         if q.get("temp") in ("auto", "c", "f"):
             self.garage.save(temp=q["temp"])
+        if q.get("units") in ("auto", "metric", "imperial"):
+            self.garage.save(units=q["units"])
+        self.garage.save(**{k: q[k] for k in ("record", "sound") if isinstance(q.get(k), bool)})
+        if isinstance(q.get("alerts"), dict):
+            number = lambda x: float(x) if isinstance(x, (int, float)) else None
+            self.garage.save(alerts={i: [number(v[0]), number(v[1])] for i, v in q["alerts"].items() if i in BY_ID and len(v) == 2})
+        if isinstance(q.get("chart"), list):
+            self.garage.save(chart=[i for i in q["chart"] if i in BY_ID][:6])
         return self.changed()
 
     def api_car(self, q):
         what = {k: str(q[k]).strip()[:60] for k in ("name", "make", "model") if k in q} | ({"year": int(q["year"] or 0)} if "year" in q else {})
         if "make" in what and what["make"] != (self.garage.current or {}).get("make", ""):
             what["model"] = ""  # marca nuova: il modello di prima non vale piu'
+        if q.get("fuel") in ("", *FUEL):
+            what["fuel"] = q["fuel"]
+        what |= {k: max(0, float(q[k] or 0)) for k in ("cc", "price", "km") if k in q}
+        if isinstance(q.get("upkeep"), list):
+            what["upkeep"] = [{"name": str(u.get("name") or "")[:60], "everyKm": max(0, float(u.get("everyKm") or 0)), "everyMonths": max(0, int(u.get("everyMonths") or 0)),
+                               "lastKm": max(0, float(u.get("lastKm") or 0)), "lastDate": str(u.get("lastDate") or "")[:10]} for u in q["upkeep"][:50]]
         self.garage.update(**what)
         return self.changed()
+
+    # ---- registrazioni e terminale ----
+
+    def api_record(self, q):
+        self.recorder.start() if q["on"] else self.recorder.stop(True)
+        return self.changed()
+
+    def api_recordings(self, q):
+        return self.recorder.list()
+
+    def api_recording(self, q):
+        r = read(self.recorder.path(q["name"]))
+        car = next((c for c in self.garage.prefs["cars"] if c["id"] == r["car"]), {})
+        return r | {"trip": trip(r, car.get("fuel", ""), car.get("cc", 0)), "price": car.get("price", 0)}
+
+    def api_keep(self, q):
+        self.recorder.keep(q["name"], bool(q["on"]))
+        return {}
+
+    def api_forget(self, q):
+        self.recorder.delete(q["name"])
+        return {}
+
+    def api_csv(self, q):
+        """Per il foglio di calcolo: solo ora, valori e codici. I nomi delle colonne li scrive la pagina, nella sua lingua."""
+        r = read(self.recorder.path(q["name"]))
+        text = csv(r, [str(h) for h in q["headers"]], {i: str(q["names"].get(i, i)) for i in r["series"]}, self.lang != "en")
+        name = time.strftime("OpenCarScan-%Y-%m-%d-%H%M.csv", time.localtime(r["start"] / 1000))
+        return {"file": self.window.save(name, text) if self.window else ""}
+
+    def api_raw(self, q):
+        return {"lines": self.obd.ask_raw(str(q["cmd"])[:12])}
 
     def api_garage(self, q):
         if q["do"] == "add":

@@ -10,8 +10,10 @@ from pathlib import Path
 from codici import psa_car, vin_make, vin_year
 from elm import COMMON
 
-BASIC = {"cars": [], "car": "", "adapter": {"key": "", "name": ""}, "style": "classic", "temp": "auto", "models": {}}
-CAR = {"name": "", "make": "", "model": "", "year": 0, "vin": "", "key": "", "adapter": ""}
+BASIC = {"cars": [], "car": "", "adapter": {"key": "", "name": ""}, "style": "classic", "temp": "auto", "models": {}, "units": "auto", "record": False,
+         "alerts": {"COOLANT": [None, 110], "FUEL": [10, None]}, "sound": True, "chart": ["SPEED", "RPM", "LOAD"]}
+CAR = {"name": "", "make": "", "model": "", "year": 0, "vin": "", "key": "", "adapter": "",
+       "fuel": "", "cc": 0, "price": 0, "km": 0, "upkeep": []}
 
 
 def read_json(file, other):

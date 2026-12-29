@@ -21,9 +21,10 @@ const symbol = () => hot() ? '°F' : '°C';
 const degrees = c => hot() ? c * 9 / 5 + 32 : c;
 const num = (v, d) => { if (Math.abs(v) < 0.5 * 10 ** -d) v = 0; return v.toLocaleString(start.lang, {minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false}); };
 const isTemp = p => p.unit === '';
-const unit = p => isTemp(p) ? symbol() : p.unit ? T(p.unit) : p.text;
-const format = (p, v) => num(isTemp(p) ? degrees(v) : v, p.decimals);
-const written = (p, v) => `${v == null ? '--' : format(p, v)} ${unit(p)}`;
+const name = p => T(p.label, ...p.args || []);
+const unit = p => isTemp(p) ? symbol() : T(other(p)?.[0] || p.unit);
+const format = (p, v) => { const o = other(p); return num(isTemp(p) ? degrees(v) : o ? v * o[1] : v, p.decimals + (o ? o[2] : 0)); };
+const written = (p, v) => `${v == null ? '--' : format(p, v)} ${unit(p)}`.trimEnd();
 
 // ---- cruscotto ----
 
@@ -43,7 +44,8 @@ function picture(values, shown, has, mil, now) {
   if (mil) lamps.push(['obd', Cluster.AMBER]);
   if (warn('VOLTAGE') === Cluster.RED) lamps.push(['battery', Cluster.RED]);
   for (const [id, icon] of [['COOLANT', 'thermo'], ['FUEL', 'fuel']]) if (warn(id)) lamps.push([icon, warn(id)]);
-  return {values, shown, has, warn, lamps, now, text: T, format: id => format(PID[id], values[id]), unit: id => unit(PID[id]), label: id => T(PID[id].label),
+  if (imperial()) shown = {...shown, SPEED: shown.SPEED / KM_MILE};  // la scala resta quella, coi numeri in miglia
+  return {values, shown, has, warn, lamps, now, text: k => T(k === 'obd_unit_kmh' && imperial() ? 'val_unit_mph' : k), format: id => format(PID[id], values[id]), unit: id => unit(PID[id]), label: id => name(PID[id]),
     degrees: v => Math.round(degrees(v)), symbol: symbol(), clock: new Date().toLocaleTimeString(start.lang, {hour: '2-digit', minute: '2-digit'})};
 }
 function canvasOf(c) {
@@ -53,18 +55,19 @@ function canvasOf(c) {
   x.setTransform(r, 0, 0, r, 0, 0);
   return [x, w, h];
 }
-const live = () => state?.status === 'CONNECTED' ? state.values : {};
+const live = () => replay ? replayValues() : state?.status === 'CONNECTED' ? state.values : {};
 const lively = {};  // stili con parti che si muovono da sole
 let drawing = false, painted = 0, minute = '';
 function draw(now) {
   drawing = false;
+  const playing = replay && stepReplay(now);
   const skin = skins[state.style] || skins.classic, values = live(), before = {...needles.shown};
   needles.step(now, values);
   const [x, w, h] = canvasOf($('cluster'));
-  if (w && h) Cluster.paint(x, w, h, skin, picture(values, needles.shown, needles.has(values), state.mil, now));
+  if (w && h) Cluster.paint(x, w, h, skin, picture(values, needles.shown, needles.has(values), replay ? replayMil() : state.mil, now));
   painted = now;
   const moves = now - needles.test < 1600 || Object.keys(before).some(i => Math.abs(before[i] - needles.shown[i]) > (i === 'RPM' ? 2 : 0.05));
-  if (moves) wake();
+  if (moves || playing) wake();
   else if (lively[state.style] ??= /"t": ?"(scan|voice)"|"blink"/.test(JSON.stringify(skin))) setTimeout(wake, 40);
 }
 function wake() { if (!drawing && state) { drawing = true; requestAnimationFrame(draw); } }
@@ -96,7 +99,7 @@ function redo(id, what, fill) {
   $(id).scrollTop = at;
 }
 
-let connected = false, asked = false;
+let connected = false, asked = false, alerted = 0;
 function show() {
   const [text, color] = statusText(), on = state.status === 'CONNECTED';
   $('status').textContent = text;
@@ -104,12 +107,17 @@ function show() {
   $('detail').textContent = [state.adapter, state.protocol && protocol(state.protocol), state.volts != null && !(state.supported || []).includes('VOLTAGE') && T('win_adapter_volts', num(state.volts, 1)),
     carText() && T('obd_vehicle', carText())].filter(Boolean).join(' · ');
   $('style').textContent = T('obd_dash_style_row', T(common.styles.find(s => s.id === state.style).label));
-  $('message').hidden = on;
+  $('message').hidden = on || !!replay;
   $('message').textContent = state.status === 'NOT_SET' ? T('app_hint_choose') : text;
   if (on && !connected) needles.selfTest(performance.now());
   connected = on;
+  remember();
   values();
-  redo('faults', [state.status, state.mil, state.dtcs, state.reading, state.failed, state.diag, state.diagReading, state.testsReading, state.moving, state.clear, state.names, state.psa, state.style, allTests, symbol()], faults);
+  onState?.();
+  $('tools').textContent = (state.recording.on ? '● ' : '') + T('tools_title');
+  $('tools').className = state.recording.on ? 'recording' : '';
+  if (state.alert && state.alert.at !== alerted && Date.now() / 1000 - state.alert.at < 10) { alerted = state.alert.at; alarm(state.alert.list.map(alertText).join('\n')); }
+  redo('faults', [state.status, state.mil, state.dtcs, state.reading, state.failed, state.diag, state.diagReading, state.testsReading, state.moving, state.clear, state.names, state.psa, state.style, allTests, symbol(), imperial()], faults);
   // La diagnosi si legge da sola una volta, ad auto ferma.
   const missing = on && !state.moving && state.diag?.stored && state.diag.pending == null;
   if (missing && !state.diagReading && !asked) api('ask', {what: ['diagnosis']});
@@ -119,15 +127,18 @@ function show() {
 }
 
 function values() {
-  const sup = state.supported;
+  const sup = replay ? Object.keys(replay.r.series) : state.supported, now = live(), speed = now.SPEED;
+  const burning = !replay && state.burning;
   const rows = sup ? common.pids.filter(p => sup.includes(p.id)) : [];
-  redo('values', [sup, state.odometer, symbol()], () => sup ? [
-    ...rows.map(p => el('div', {className: 'tile'}, el('small', {textContent: T(p.label)}), el('b', {id: 'v_' + p.id}))),
+  redo('values', [sup, state.odometer, symbol(), imperial(), burning != null && burning !== false], () => sup ? [
+    ...rows.map(p => el('button', {className: 'tile', onclick: () => replay || openChart(p.id)}, el('small', {textContent: name(p)}), el('b', {id: 'v_' + p.id}))),
+    burning != null && burning !== false && el('div', {className: 'tile'}, el('small', {textContent: T('trip_now')}), el('b', {id: 'v_now'})),
     state.odometer != null && !sup.includes('PSA_ODOMETER') && el('div', {className: 'tile'}, el('small', {textContent: T(PID.PSA_ODOMETER.label)}), el('b', {textContent: written(PID.PSA_ODOMETER, state.odometer)})),
     rows.some(p => p.did) && el('p', {className: 'note', textContent: T('psa_note')}),
   ] : [el('p', {className: 'note', textContent: T('obd_values_wait')})]);
-  const rpm = state.values.RPM;
-  for (const p of rows) { const v = $('v_' + p.id); v.textContent = written(p, state.values[p.id]); v.style.color = level(p.id, state.values[p.id], rpm) || ''; }
+  if ($('v_now')) $('v_now').textContent = speed >= 5 && burning > 0 ? use(burning / speed * 100) : written(PID.FUEL_RATE, burning);
+  const rpm = now.RPM;
+  for (const p of rows) { const v = $('v_' + p.id); v.textContent = written(p, now[p.id]); v.style.color = level(p.id, now[p.id], rpm) || ''; }
 }
 
 // ---- anomalie: la stessa pagina di ObdDiagView.kt ----
@@ -179,7 +190,7 @@ function faults() {
   else {
     if (!f.frames.length) out.push(plain(T('obd_diag_freeze_none'), 'off'));
     for (const x of f.frames) out.push(el('h3', {textContent: T('obd_diag_freeze_code', x.code) + by(x.ecu)}),
-      ...[...common.pids.filter(p => !p.did), ...common.freeze].filter(p => x.values[p.pid] != null).map(p => row(T(p.label), written(p, x.values[p.pid]))));
+      ...common.pids.filter(p => !p.did && x.values[p.pid] != null).map(p => row(name(p), written(p, x.values[p.pid]))));
     if (f.partial) out.push(line(T('obd_diag_partial'), 'bad'));
   }
 
@@ -254,7 +265,7 @@ function functions(on) {
 /** Un testo da stampare o mandare: i valori di adesso e le anomalie come si leggono qui. Senza telaio. */
 async function report() {
   const text = [`OpenCarScan ${common.version} · ${new Date().toLocaleString(start.lang)}`, carText() && T('obd_vehicle', carText()), $('detail').textContent, '', T('obd_details_values').toUpperCase(),
-    ...common.pids.filter(p => (state.supported || []).includes(p.id)).map(p => `${T(p.label)}: ${written(p, state.values[p.id])}`), ''];
+    ...common.pids.filter(p => (state.supported || []).includes(p.id)).map(p => `${name(p)}: ${written(p, state.values[p.id])}`), ''];
   for (const e of $('faults').children) {
     if (e.tagName === 'H2' && e.textContent === T('obd_dash_functions')) break;
     if (e.className === 'buttons') continue;
@@ -272,6 +283,9 @@ async function report() {
 
 let hide;
 function toast(text) { const t = $('toast'); t.textContent = text; t.hidePopover(); t.showPopover(); clearTimeout(hide); hide = setTimeout(() => t.hidePopover(), 4000); }
+function alarm(text) { const a = $('alarm'); a.textContent = '⚠ ' + text; a.hidePopover(); a.showPopover(); clearTimeout(alarm.hide); alarm.hide = setTimeout(() => a.hidePopover(), 8000); }
+/** Tocco su un valore: il suo grafico, davanti a quelli scelti. */
+async function openChart(id) { await api('save', {chart: state.chart.includes(id) ? state.chart : [id, ...state.chart].slice(0, 6)}); state.chart.includes(id) || (state.chart = [id, ...state.chart].slice(0, 6)); tools('chart'); }
 /** Apre [dialog] col contenuto e aspetta: vale quello passato a done(), undefined se si chiude. */
 const modal = (id, build) => new Promise(ok => {
   const d = $(id);
@@ -356,6 +370,7 @@ function settings() {
   }
   function fillCar() {
     const c = state.car, vin = v => v ? T('obd_from_vin', v) : T('obd_not_chosen'), put = async (what, v) => { if (v !== undefined) await api('car', {[what]: v}); };
+    const number = async (k, what, now, by) => { const title = T(k, T(imperial() ? 'unit_gallon' : 'unit_litre')), v = await form(title, [input(title, now ? String(+(now * by).toFixed(3)) : '', {inputMode: 'decimal'})], T('obd_save')); if (v) put(what, (typed(v[0]) || 0) / by); };
     car.replaceChildren(el('h2', {textContent: T('obd_section_car')}), el('div', {className: 'list'},
       ...(state.cars.length > 1 ? state.cars.map(x => item(carTitle(x), '', () => api('garage', {do: 'switch', id: x.id}), x.id === c.id)) : [])),
       el('div', {className: 'list pair'},
@@ -363,6 +378,9 @@ function settings() {
         item(T('obd_model_title'), c?.model || T('obd_not_chosen'), async () => put('model', await pick(T('obd_model_title'), [], {free: true, none: T('obd_model_none'), more: api('models')}))),
         item(T('obd_year_title'), c?.year ? String(c.year) : vin(c?.yearShown), async () => put('year', await pick(T('obd_year_title'), start.years.map(String), {none: T('obd_year_unknown')}))),
         c ? item(T('car_name'), c.name || T('obd_not_chosen'), async () => put('name', await modal('picker', done => { const i = el('input', {value: c.name}); return [el('h1', {textContent: T('car_name')}), i, el('div', {className: 'end'}, button(T('obd_cancel'), () => done()), button(T('obd_save'), () => done(i.value), 'strong'))]; }))) : '',
+        c ? item(T('car_fuel'), T(c.fuel ? 'car_' + c.fuel : 'car_fuel_auto'), async () => { const all = ['petrol', 'diesel', 'lpg', 'ethanol'], v = await pick(T('car_fuel'), all.map(k => T('car_' + k)), {none: T('car_fuel_auto')}); if (v !== undefined) put('fuel', all.find(k => T('car_' + k) === v) || ''); }) : '',
+        c ? item(T('car_cc'), c.cc ? num(c.cc, 0) : T('obd_not_chosen'), () => number('car_cc', 'cc', c.cc, 1)) : '',
+        c ? item(T('car_price', T(imperial() ? 'unit_gallon' : 'unit_litre')), c.price ? num(c.price * (imperial() ? LITRES_GALLON : 1), 3) : T('obd_not_chosen'), () => number('car_price', 'price', c.price, imperial() ? LITRES_GALLON : 1)) : '',
         c ? button(T('car_add'), () => api('garage', {do: 'add'})) : '',
         c ? button(T('car_remove'), async () => { if (await confirm2(T('car_remove'), T('car_remove_msg', carTitle(c)), T('car_remove_go'), true)) api('garage', {do: 'remove', id: c.id}); }) : ''),
       c?.vin ? line(`${T('obd_vin_title')}: ${c.vin}`) : '', line(T('obd_car_hint')));
@@ -370,12 +388,14 @@ function settings() {
   function fillLook() {
     look.replaceChildren(el('h2', {textContent: T('app_section_look')}), el('small', {textContent: T('temp_unit_title')}), el('div', {className: 'pair', style: 'grid-template-columns:repeat(3,1fr)'},
       ...[['auto', T('temp_unit_auto', start.fahrenheit ? '°F' : '°C')], ['c', '°C'], ['f', '°F']].map(([k, t]) => button(t, () => api('save', {temp: k}), state.temp === k ? 'on' : ''))),
+      el('small', {textContent: T('units_title')}), el('div', {className: 'pair', style: 'grid-template-columns:repeat(3,1fr)'},
+        ...['auto', 'metric', 'imperial'].map(k => button(T('units_' + k), () => api('save', {units: k}), state.units === k ? 'on' : ''))),
       el('h2', {textContent: T('app_section_help')}), button(`${T('obd_log_title')}: ${T('obd_log_share')}`, () => api('open', {what: 'log'})), line(T('app_about', common.version)));
   }
   let seen = [];
   const closed = modal('dialog', done => [el('h1', {textContent: T('obd_settings_title')}), line(T('obd_settings_hint')), status, adapter, car, look, el('div', {className: 'end'}, button(T('win_close'), () => done(), 'strong'))]);
   refreshSettings = () => {
-    const [text, color] = statusText(), next = [JSON.stringify([state.adapterKey, state.adapterName]), JSON.stringify([state.car, state.cars]), state.temp];
+    const [text, color] = statusText(), next = [JSON.stringify([state.adapterKey, state.adapterName]), JSON.stringify([state.car, state.cars, state.units]), state.temp + state.units];
     status.textContent = '● ' + text; status.className = color;
     [fillAdapter, fillCar, fillLook].forEach((f, i) => { if (next[i] !== seen[i]) f(); });
     seen = next;
@@ -398,7 +418,7 @@ async function follow() {
     } catch (e) { console.warn(e); await new Promise(r => setTimeout(r, 1000)); }
   }
 }
-const full = () => { document.documentElement.classList.toggle('full'); api('full'); };
+const full = () => { if (!document.documentElement.classList.toggle('full')) document.documentElement.classList.remove('mirror'); api('full'); };
 
 (async () => {
   [common, skins, start] = await Promise.all([fetch('comuni.json').then(r => r.json()), fetch('cruscotti.json').then(r => r.json()), api('start')]);
@@ -408,8 +428,11 @@ const full = () => { document.documentElement.classList.toggle('full'); api('ful
   $('settings').textContent = T('obd_settings_title');
   $('full').textContent = T('win_full');
   $('settings').onclick = settings;
+  $('tools').onclick = () => tools();
+  $('cluster').onclick = () => { if (document.documentElement.classList.contains('mirror')) full(); };
   $('style').onclick = chooseStyle;
-  $('full').onclick = $('cluster').ondblclick = full;
+  $('full').onclick = full;
+  $('cluster').ondblclick = () => { if (!document.documentElement.classList.contains('mirror')) full(); };
   $('message').onclick = () => { if (state.status === 'NOT_SET') settings(); };
   addEventListener('keydown', e => { if (e.key === 'F11' || e.key === 'Escape' && document.documentElement.classList.contains('full')) { e.preventDefault(); full(); } });
   new ResizeObserver(wake).observe($('cluster'));

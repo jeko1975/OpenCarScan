@@ -118,7 +118,7 @@ object Temperature {
     }
 
     /** La lingua del telefono e non quella data alla sola app (Android 13), che puo' essere di un altro paese. */
-    private fun phoneLocale(context: Context): Locale =
+    internal fun phoneLocale(context: Context): Locale =
         (if (Build.VERSION.SDK_INT >= 33) runCatching {
             context.getSystemService(LocaleManager::class.java)?.systemLocales?.takeIf { !it.isEmpty }?.get(0)
         }.getOrNull() else null) ?: Locale.getDefault()

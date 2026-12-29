@@ -5,10 +5,13 @@ import time
 from pathlib import Path
 
 import elm
+import avvisi
 import porte
+import registra
 from elm import BY_ID, FAILED, NO_ANSWER, OK, UNSUPPORTED, AdapterState, Elm, NoCar
 
-SLOW_EVERY = 6  # i valori lenti (temperature, carburante) una volta ogni tanti giri
+SLOW_EVERY = 6  # la tensione chiesta all'adattatore una volta ogni tanti giri
+SLOW_PER_ROUND = 3  # i valori lenti (temperature, sonde, contatori) a turno: le auto recenti ne danno decine e le lancette aspetterebbero
 PAUSE = 0.12
 CLEAR_MAX_RPM = 1100
 CHARGING_VOLTS = 13.2  # da qui in su l'alternatore carica: il motore gira
@@ -17,7 +20,7 @@ FAULTS_EVERY, FAULTS_ALL = 30, 300
 BREATHE = 0.4
 EMPTY = {"status": "NOT_SET", "device": "", "adapter": "", "protocol": "", "supported": None, "values": {}, "mil": None, "dtcs": None,
          "reading": False, "failed": False, "clear": "NONE", "diag": None, "diagReading": False, "testsReading": False, "volts": None,
-         "odometer": None, "moving": False}
+         "odometer": None, "moving": False, "fuel": None, "alert": None}
 
 
 class Log:
@@ -51,8 +54,9 @@ class Log:
 class Obd:
     """[car]: chi sa qual e' l'auto: make(), vin_read(telaio). [log]: funzione che scrive una riga."""
 
-    def __init__(self, log, car, open_port=porte.transport):
-        self.log, self.car, self.open_port = log, car, open_port
+    def __init__(self, log, car, open_port=porte.transport, recorder=None):
+        self.log, self.car, self.open_port, self.recorder = log, car, open_port, recorder
+        self.raw, self.fuel, self.limits, self.alarm = None, None, lambda: {}, lambda: None
         self.state, self.version = dict(EMPTY), 0
         self.changed, self.wake = threading.Condition(), threading.Event()
         self.key, self.name, self.port = "", "", None
@@ -77,6 +81,19 @@ class Obd:
         self.publish(**{k: v for w in what for k, v in flags[w].items()})
         self.wants |= set(what)
         self.poke()
+
+    def ask_raw(self, cmd):
+        """Una richiesta scritta a mano, di sola lettura; le righe come le da' l'adattatore. None se non e' ammessa."""
+        cmd = elm.bare(cmd)
+        if not (elm.READS.fullmatch(cmd) or cmd in elm.TERMINAL):
+            return None
+        if self.state["status"] != "CONNECTED":
+            return []
+        box = {"cmd": cmd, "done": threading.Event(), "lines": []}
+        self.raw = box
+        self.poke()
+        box["done"].wait(8)
+        return box["lines"]
 
     def poke(self, close=False):
         port = self.port
@@ -108,6 +125,8 @@ class Obd:
 
     def fresh(self, status, **what):
         self.publish(**EMPTY | {"status": status, "device": self.name} | what)
+        if self.recorder and status != "CONNECTED":
+            self.recorder.lost()
 
     def nap(self, seconds):
         self.wake.wait(seconds)
@@ -177,7 +196,7 @@ class Obd:
             self.port.close()
             self.nap(10)
             return False
-        self.log(f"collegato a {self.name} ({e.version}, protocollo {e.protocol}), PID: " + " ".join(f"{p['pid']:02X}" for p in elm.STANDARD if p["pid"] in have))
+        self.log(f"collegato a {self.name} ({e.version}, protocollo {e.protocol}), PID: " + " ".join(f"{p:02X}" for p in sorted(have)))
         try:
             vin = e.vin()
             if vin:
@@ -193,8 +212,15 @@ class Obd:
             km = None
         mine = [p for p in elm.STANDARD if p["pid"] in have]
         psa = [p for p in elm.PSA_PIDS if p["id"] in values]
-        self.wants = {"codes"}
-        self.fresh("CONNECTED", adapter=e.version, protocol=e.protocol, supported=[p["id"] for p in mine + psa], values=values, volts=rest, odometer=km)
+        try:
+            self.fuel = registra.FUELS.get(e.read_byte(elm.FUEL_TYPE)) if elm.FUEL_TYPE in have else None
+        except OSError:
+            self.fuel = None
+        # Quello che serve al consumo si legge a ogni giro, come le lancette.
+        fast = {*elm.FAST, *[i for i in ("FUEL_RATE", "MAF") if BY_ID[i]["pid"] in have][:1]}
+        first, slow_ones, at = [p for p in mine if p["id"] in fast], [p for p in mine if p["id"] not in fast], 0
+        self.wants, gate = {"codes"}, avvisi.Gate()
+        self.fresh("CONNECTED", fuel=self.fuel, adapter=e.version, protocol=e.protocol, supported=[p["id"] for p in mine + psa], values=values, volts=rest, odometer=km)
         turn = psa_turn = 0
         psa_at = time.monotonic() + PSA_STEP
         faults_at, all_at = time.monotonic() + FAULTS_EVERY, time.monotonic() + FAULTS_ALL
@@ -218,9 +244,13 @@ class Obd:
             slow = turn % SLOW_EVERY == 0
             turn += 1
             values = dict(self.state["values"])
-            for p in mine:
-                if slow or p["id"] in elm.FAST or p["id"] not in values:
-                    self.put(values, p, e.read(p))
+            read = []
+            for p in first + [slow_ones[(at + i) % len(slow_ones)] for i in range(min(SLOW_PER_ROUND, len(slow_ones)))]:
+                v = e.read(p)
+                self.put(values, p, v)
+                if v is not None:
+                    read.append((time.time(), p["pid"], v))
+            at += SLOW_PER_ROUND
             if psa and now >= psa_at:
                 psa_at = now + PSA_STEP
                 some = [psa[(psa_turn + i) % len(psa)] for i in range(min(PSA_PER_STEP, len(psa)))]
@@ -228,6 +258,18 @@ class Obd:
                 self.with_psa(e, key, lambda: [self.put(values, p, (b := e.psa_read(p["did"])) and elm.value(p, b)) for p in some])
             volts = e.adapter_volts() if slow and "VOLTAGE" not in values else self.state["volts"]
             self.publish(values=values, volts=volts, moving=self.moving(values))
+            if self.recorder:
+                self.recorder.feed(read, self.state["dtcs"], key == "sim", self.fuel)
+            new = gate.feed(read, self.state["dtcs"], self.limits())
+            if new:
+                self.publish(alert={"at": time.time(), "list": new})
+                self.alarm()
+            box, self.raw = self.raw, None
+            if box:
+                try:
+                    box["lines"] = e.send(box["cmd"], 5)
+                finally:
+                    box["done"].set()
             if not self.wants:
                 self.nap(PAUSE)
         return True

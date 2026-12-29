@@ -95,13 +95,15 @@ object Obd {
     private const val PERIOD_MS = 1000L
     /** Col cruscotto a tutto schermo: un giro dopo l'altro, con una pausa breve. */
     private const val LIVE_PERIOD_MS = 120L
-    /** Col cruscotto: i valori lenti (temperature, carburante) una volta ogni tanti giri. */
+    /** Col cruscotto: la tensione chiesta all'adattatore una volta ogni tanti giri. */
     private const val SLOW_EVERY = 6
     /** Giri oltre i quali il motore non e' al minimo: niente cancellazione dei codici. */
     private const val CLEAR_MAX_RPM = 1100.0
     private const val WATCH_STEP_MS = 2000L
-    /** Oltre questo tempo dall'inizio del giro niente letture in piu': il giro resta di un secondo. */
-    private const val SPARE_MS = 600L
+    /** I valori lenti (temperature, sonde, contatori) a turno, pochi per giro: le auto recenti ne danno decine e le lancette aspetterebbero. */
+    private const val SLOW_PER_ROUND = 3
+    /** Senza lancette ce ne stanno di piu': fino a questo tempo dall'inizio del giro. */
+    private const val SLOW_MS = 600L
     /** Spia e numero di codici per gli avvisi. */
     private const val FAULTS_MS = 30_000L
     /** Ogni tanto i codici si rileggono comunque: spia e numero possono non cambiare (un codice al
@@ -132,9 +134,6 @@ object Obd {
     @Volatile private var diagRequested = false
     @Volatile private var testsRequested = false
     @Volatile private var sourceKey = ""
-    /** Anelli di valori da leggere nel tempo che avanza ([readSpare]); vuoto = nessuna registrazione. */
-    @Volatile var spare: List<List<ObdPid>> = emptyList()
-    private var spareRound = 0
     /** Dati PSA: valori lenti, pochi alla volta, cosi' la velocita' non aspetta. */
     private const val PSA_STEP_MS = 2000L
     private const val PSA_PER_STEP = 3
@@ -320,7 +319,7 @@ object Obd {
                     continue
                 }
                 Diag.log("OBD: collegato a $name (${elm.version}, protocollo ${elm.protocol}), PID: " +
-                    supported.filter { ObdPid.of(it) != null }.joinToString(" ") { "%02X".format(it) })
+                    supported.sorted().joinToString(" ") { "%02X".format(it) })
                 readVin(context, elm, source)
                 val fuelType = if (ObdPid.FUEL_TYPE in supported) try { elm.readByte(ObdPid.FUEL_TYPE) } catch (e: java.io.IOException) { null } else null
                 if (fuelType != null) Diag.log("OBD: tipo di carburante dell'auto $fuelType")
@@ -338,6 +337,7 @@ object Obd {
                 if (wantsAll) dtcRequested = true
                 var round = 0
                 var watchRound = 0
+                var slowAt = 0
                 var watchAt = 0L
                 var psaAt = psaAt0 + PSA_STEP_MS
                 var psaRound = 0
@@ -381,9 +381,9 @@ object Obd {
                     val wanted = if (wantsAll) ObdPid.entries else (extraPids + step).distinct()
                     val values = s.values.toMutableMap()
                     val readAt = s.readAt.toMutableMap()
-                    for (p in wanted) {
-                        if (p.did != 0 || p.pid !in supported || !alive(gen)) continue
-                        if (fast && !slowRound && p !in ObdPid.FAST && p.pid in values) continue
+                    val mine = wanted.filter { it.did == 0 && it.pid in supported }
+                    val (first, slow) = mine.partition { !wantsAll || it in ObdPid.FAST || it in extraPids || it in step }
+                    fun read(p: ObdPid) {
                         val v = elm.read(p)
                         if (v == null) values.remove(p.pid) else {
                             values[p.pid] = v
@@ -391,10 +391,14 @@ object Obd {
                         }
                         if (p == ObdPid.SPEED && v != null) speedAt = SystemClock.elapsedRealtime()
                     }
+                    for (p in first) if (alive(gen)) read(p)
+                    for (n in slow.indices) {
+                        if (!alive(gen) || n >= SLOW_PER_ROUND && (fast || SystemClock.elapsedRealtime() - t0 > SLOW_MS)) break
+                        read(slow[slowAt++ % slow.size])
+                    }
                     if (psa.isNotEmpty() && t0 >= psaAt && alive(gen)) {
                         psaAt = t0 + PSA_STEP_MS
-                        // La registrazione li vuole tutti, come gli altri valori lenti.
-                        val list = Psa.PIDS.filter { it.pid in psa && (it in wanted || spare.isNotEmpty()) }
+                        val list = Psa.PIDS.filter { it.pid in psa && it in wanted }
                         val some = List(minOf(PSA_PER_STEP, list.size)) { list[(psaRound + it) % list.size] }
                         psaRound += some.size
                         val raw = if (t0 >= psaLogAt) Psa.TRIP_LOG[psaLogNext++] else null
@@ -408,7 +412,6 @@ object Obd {
                     }
                     // Tensione dall'adattatore se l'auto non la da', con lo stesso passo del PID 42.
                     val av = if (ObdPid.VOLTAGE in wanted && ObdPid.VOLTAGE.pid !in supported && (!fast || slowRound)) elm.adapterVolts() else null
-                    if (!fast) readSpare(gen, elm, supported, t0, values, readAt)
                     s = (state.takeIf { it.status == Status.CONNECTED } ?: s).copy(values = values, readAt = readAt)
                     if (av != null) s = s.copy(adapterVolts = av, adapterVoltsAt = SystemClock.elapsedRealtime())
                     publish(gen, s)
@@ -521,27 +524,6 @@ object Obd {
     } catch (e: Elm327.AdapterStateException) {
         psaRefusedBy = source.key
         throw e
-    }
-
-    /**
-     * Valori in piu' per la registrazione ([ObdRecorder]): uno per anello di [spare], a turno, e solo
-     * nel tempo che avanza prima del giro dopo. Se l'adattatore e' lento non si leggono: velocita' e
-     * scheda vengono prima. Col cruscotto a tutto schermo non servono, si legge gia' tutto.
-     */
-    private fun readSpare(gen: Int, elm: Elm327, supported: Set<Int>, t0: Long, values: MutableMap<Int, Double>, readAt: MutableMap<Int, Long>) {
-        val round = spareRound++
-        for (ring in spare) {
-            val pids = ring.filter { it.did == 0 && it.pid in supported }
-            if (pids.isEmpty()) continue
-            val p = pids[round % pids.size]
-            if ((readAt[p.pid] ?: 0L) >= t0) continue // appena letto per la scheda
-            if (!alive(gen) || SystemClock.elapsedRealtime() - t0 > SPARE_MS) return
-            val v = elm.read(p)
-            if (v == null) values.remove(p.pid) else {
-                values[p.pid] = v
-                readAt[p.pid] = SystemClock.elapsedRealtime()
-            }
-        }
     }
 
     /**

@@ -12,6 +12,7 @@ from garage import read_json, write_json
 NAME = "OpenCarScan"
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 DATA = Path(os.environ.get("OPENCARSCAN_DATI") or Path(os.environ["LOCALAPPDATA"]) / NAME)
+MILES = {"US", "GB", "LR", "PR", "GU", "VI", "AS", "MP"}
 FAHRENHEIT = "US PR GU VI AS MP UM BS BZ KY PW FM MH LR".split()
 
 
@@ -61,7 +62,7 @@ def main():
         return
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(NAME)
     lang, region = windows_language()
-    app = server.App(DATA, HERE / "web", lang, region in FAHRENHEIT)
+    app = server.App(DATA, HERE / "web", lang, region in FAHRENHEIT, region in MILES)
     local = server.start(app)
     place = DATA / "finestra.json"
     size = read_json(place, {})
@@ -82,6 +83,7 @@ def main():
     window.events.closing += lambda: write_json(place, state)
     webview.start(private_mode=False, storage_path=str(DATA / "webview"), icon=str(HERE / "opencarscan.ico"))
     app.obd.stop()
+    app.recorder.stop()
 
 
 if __name__ == "__main__":

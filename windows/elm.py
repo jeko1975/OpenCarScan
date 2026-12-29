@@ -18,7 +18,9 @@ BY_ID = {p["id"]: p for p in PIDS}
 STANDARD = [p for p in PIDS if not p["did"]]
 PSA_PIDS = [p for p in PIDS if p["did"]]
 FAST = ("SPEED", "RPM", "LOAD", "THROTTLE", "MAP")
-FREEZE = {p["pid"]: p for p in STANDARD + COMMON["freeze"]}
+FREEZE = {p["pid"] & 0xFF: p for p in STANDARD}
+# PID con piu' valori in una risposta: il primo ha il numero del PID, gli altri lo stesso piu' 0x100, 0x200...
+SHARED = {r: [p for p in STANDARD if p["pid"] & 0xFF == r] for r in {p["pid"] & 0xFF for p in STANDARD if "bit" in p or p["pid"] > 0xFF}}
 MONITOR_STATUS, MONITOR_TRIP, FUEL_TYPE, ODOMETER = 0x01, 0x41, 0x51, 0xA6
 
 # ---- dati PSA ----
@@ -32,6 +34,8 @@ PSA_MAKES = ("peugeot", "citroën", "citroen", "ds", "opel", "vauxhall")
 PROTOCOLS = "687954321"  # CAN a 500 e 250 kbit, poi KWP, ISO 9141 e J1850
 AT = {"ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATH1", "ATSP0", "ATDPN", "ATRV", "ATSH6A8", "ATCRA688", "ATSH7DF", "ATAR", "ATCRA",
       "ATFCSH6A8", "ATFCSD30000A", "ATFCSM1", "ATFCSM0"} | {"ATTP" + p for p in PROTOCOLS}
+# Quelle che si possono scrivere a mano nel terminale: solo letture, e niente che cambi le impostazioni dell'adattatore.
+TERMINAL = {"ATRV", "ATDPN"}
 READS = re.compile(r"01[0-9A-F]{2}|02[0-9A-F]{2}00|06[0-9A-F]{2}|03|07|0A|0902")
 
 
@@ -73,12 +77,18 @@ def number(data, signed=False):
     return int.from_bytes(bytes(data), "big", signed=signed)
 
 
+def present(p, data):
+    """Il primo byte dice quali sensori ci sono."""
+    return "bit" not in p or bool(data and data[0] & p["bit"])
+
+
 def value(p, data):
     """Il valore di [p] dai byte della risposta. I dati PSA usano tutti i byte che ci sono; «tutti FF» o fuori misura = non c'e'."""
-    if len(data) < p["bytes"]:
+    at = p.get("at", 0)
+    if len(data) < at + p["bytes"] or not present(p, data):
         return None
     if not p.get("did"):
-        data = data[:p["bytes"]]
+        data = data[at:at + p["bytes"]]
     elif all(b == 0xFF for b in data):
         return None
     v = number(data, p["signed"]) * p["scale"] + p["offset"]
@@ -317,6 +327,7 @@ class Elm:
     def __init__(self, port):
         self.port, self.version, self.protocol = port, "", ""
         self.headers = self.headers_refused = self.volts_refused = self.psa_address = False
+        self.shared = -1, [], set()
 
     @property
     def is_can(self):
@@ -331,7 +342,7 @@ class Elm:
     def supported(self):
         """PID che l'auto dice di avere. La prima richiesta fa partire la ricerca del protocollo; vuoto se l'auto non risponde."""
         out = set()
-        for base in (0x00, 0x20, 0x40):
+        for base in range(0, 0xC0, 0x20):
             if base and base not in out:
                 break
             data = self.mode01(base, 3 if base else 15)
@@ -344,6 +355,12 @@ class Elm:
                 self.protocol = (self.send("ATDPN", 2) or [""])[0]
             except OSError:
                 self.protocol = ""
+        for request, some in SHARED.items():  # di ognuno solo i sensori che l'auto ha
+            if request in out:
+                data = next(iter(self.mode01(request, 2)), None) if any("bit" in p for p in some) else None
+                for p in some:
+                    good = "bit" not in p or data is not None and present(p, data)
+                    out = out | {p["pid"]} if good else out - {p["pid"]}
         return out
 
     def supported_one_by_one(self):
@@ -361,21 +378,19 @@ class Elm:
         return set()
 
     def read(self, p):
-        b = next((b for b in self.mode01(p["pid"], 2) if len(b) >= p["bytes"]), None)
-        return None if b is None else value(p, b)
+        request = p["pid"] & 0xFF
+        # Piu' valori nella stessa risposta: finche' se ne leggono di diversi non la si richiede.
+        if request != self.shared[0] or p["pid"] in self.shared[2]:
+            self.shared = request, self.mode01(request, 2), set()
+        self.shared[2].add(p["pid"])
+        return next((v for b in self.shared[1] if (v := value(p, b)) is not None), None)
 
     def read_byte(self, pid):
         return next((b[0] for b in self.mode01(pid, 2) if b), None)
 
     def odometer(self, supported):
         """Chilometri totali dal PID A6, se l'auto lo dichiara (poche, quasi tutte dal 2019)."""
-        have = set(supported)
-        for base in (0x60, 0x80, 0xA0):
-            if base not in have:
-                return None
-            for b in self.mode01(base, 3):
-                have |= bitmap(base, b)
-        b = next((b for b in self.mode01(ODOMETER, 2) if len(b) >= 4), None) if ODOMETER in have else None
+        b = next((b for b in self.mode01(ODOMETER, 2) if len(b) >= 4), None) if ODOMETER in supported else None
         return b and number(b[:4]) / 10
 
     def adapter_volts(self):
@@ -581,7 +596,17 @@ class Elm:
         lines = self.send(f"01{pid:02X}", timeout)
         if any(l.startswith("UNABLETOCONNECT") for l in lines):
             raise NoCar("l'auto non risponde")
-        return [hex_bytes(l[4:]) for l in lines if l.startswith(prefix) and HEX.fullmatch(l)]
+        return [hex_bytes(l[4:]) for l in lines + self.joined(lines) if l.startswith(prefix) and HEX.fullmatch(l)]
+
+    @staticmethod
+    def joined(lines):
+        """Le risposte lunghe arrivano a pezzi ("00C", "0:4170...", "1:..."): qui una riga sola. Due intrecciate si lasciano perdere."""
+        size = [int(l, 16) for l in lines if len(l) == 3 and HEX.fullmatch(l)]
+        parts = [l for l in lines if l[1:2] == ":"]
+        if len(size) != 1 or any(p[0] != f"{i % 16:X}" for i, p in enumerate(parts)):
+            return []
+        text = "".join(p[2:] for p in parts)
+        return [text[:size[0] * 2]] if len(text) >= size[0] * 2 else []
 
     def send(self, cmd, timeout):
         """Righe della risposta senza spazi, eco e messaggi di servizio."""

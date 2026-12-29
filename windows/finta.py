@@ -9,7 +9,8 @@ import time
 from elm import FAULTS, hex_bytes
 
 VIN = "L6T000000S0000001"
-SUPPORTED = {0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0x2F, 0x33, 0x3C, 0x41, 0x42, 0x46, 0x51, 0x5C}
+SUPPORTED = {0x01, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x15, 0x1F, 0x21, 0x23, 0x2E, 0x2F, 0x30, 0x31, 0x33, 0x34,
+             0x3C, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x49, 0x4C, 0x4D, 0x4E, 0x51, 0x5C, 0x61, 0x62, 0x63, 0x70}
 # Valori al momento del guasto: 87 km/h, 2250 giri, motore caldo.
 FREEZE = {0x04: "6B", 0x05: "82", 0x06: "86", 0x07: "8F", 0x0B: "3D", 0x0C: "2328", 0x0D: "57", 0x0E: "9A", 0x0F: "3E", 0x11: "33",
           0x1F: "0474", 0x2F: "8C", 0x33: "63", 0x42: "3728"}
@@ -234,10 +235,16 @@ class Simulator:
         load = 18 if still else 25 + max(0.0, 35 * math.sin(phase * math.pi * 4))
         byte = lambda v: f"{int(v):02X}"
         word = lambda v: f"{int(v):04X}"
+        pedal, boost = byte(0 if still else load * 0.8 * 255 / 100), 32 * (100 + load * 1.2)
         return {
             0x0D: byte(speed), 0x0C: word(rpm * 4), 0x05: byte(min(90, 22 + t * 0.6) + 40), 0x04: byte(load * 255 / 100),
             0x2F: byte(max(5.0, 62 - t / 900) * 255 / 100), 0x42: word(self.volts() * 1000), 0x0F: byte(64),
             0x11: byte(0 if still else load * 0.8 * 255 / 100), 0x0B: byte(30 + load * 1.9), 0x33: byte(100),
             0x3C: word((min(620, 60 + t * 6) + load * 2 + 40) * 10), 0x5C: byte(min(98, 20 + t * 0.45) + 40), 0x46: byte(52),
             0x10: word((2.3 + speed * 0.10 + (0 if still else load * 0.18)) * 100), 0x51: "04" if self.scenario == "DIESEL" else "01",
+            0x06: byte(128 + 4 * math.sin(t / 3)), 0x07: "84", 0x0E: byte((8 if still else 30 - load * 0.3) * 2 + 128), 0x15: byte(130 + 12 * math.sin(t / 5)) + "FF",
+            0x1F: word(t), 0x21: "0000", 0x4D: "0000", 0x23: word((40 + load * 1.6) * 10), 0x2E: byte(0 if still else load * 0.9), 0x30: "0E",
+            0x31: word(412 + t // 60), 0x34: word(32768 * (1 + 0.03 * math.sin(t))) + "8000", 0x43: word(load * 0.9 * 255 / 100), 0x44: "8000",
+            0x45: pedal, 0x47: pedal, 0x4C: pedal, 0x49: byte((0 if still else load * 0.7) * 255 / 100 + 38), 0x4E: word(1310 + t // 60),
+            0x61: byte(125 + load * 0.9), 0x62: byte(125 + load * 0.9), 0x63: word(230), 0x70: "03" + word(boost) + word(boost - 40) + "0000000000",
         }.get(pid)

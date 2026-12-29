@@ -134,23 +134,14 @@ def pids():
     src = between(kotlin("ObdPid"), "    SPEED(0x0D", "val label")
     unit = lambda u: "" if u == "DEGREES" else u.removeprefix("R.string.")
     out = []
-    for m in re.finditer(r"^    ([A-Z_]+)\((0x\w\w), R\.string\.(\w+), ([\w.]+), (\d), (\d), \{ (.*?) \}(?:, (0x\w+), ([-\d_.]+)\.\.([\d_.]+))?\)[,;]", src, re.M):
-        name, pid, label, u, size, decimals, code, did, low, high = m.groups()
+    row = r"^    (\w+)\((0x\w+), R\.string\.(\w+), ([\w.]+), (\d), (\d), \{ (.*?) \}(?:, (0x\w+), ([-\d_.]+)\.\.([\d_.]+))?" \
+          r"(?:, at = (\d+))?(?:, bit = (\d+))?(?:, args = listOf\((.*?)\))?\)[,;]"
+    for m in re.finditer(row, src, re.M):
+        name, pid, label, u, size, decimals, code, did, low, high, at, bit, args = m.groups()
         out.append({"id": name, "pid": int(pid, 16), "label": label, "unit": unit(u), "bytes": int(size), "decimals": int(decimals)} |
-                   formula(code, int(size)) | {"did": int(did or "0", 16)} | ({"range": [float(low.replace("_", "")), float(high.replace("_", ""))]} if did else {}))
-    assert len(out) == 27 and len(re.findall(r"^    [A-Z_]+\(0x", src, re.M)) == 27, len(out)
-    return out
-
-
-def freeze():
-    """I valori che si vedono solo fra quelli salvati al momento del guasto."""
-    src = kotlin("ObdDiagInfo")
-    trim = re.search(r"fun trim\(it: IntArray\) = (.*)", src)[1]
-    out = []
-    for pid, label, unit, size, decimals, code in re.findall(
-            r'FreezePid\((0x\w\w), R\.string\.(\w+), \{ "(.*?)" \}, (\d), (\d)(?:, decode = ::trim\)|\) \{ (.*?) \})', src):
-        out.append({"pid": int(pid, 16), "label": label, "text": unit, "bytes": int(size), "decimals": int(decimals)} | formula(code or trim, int(size)))
-    assert len(out) == 7
+                   formula(code, int(size)) | {"did": int(did or "0", 16)} | ({"at": int(at)} if at else {}) | ({"bit": int(bit)} if bit else {}) | ({"args": quoted(args)} if args else {}) |
+                   ({"range": [float(low.replace("_", "")), float(high.replace("_", ""))]} if did else {}))
+    assert len(out) == len(re.findall(r"^    \w+\(0x", src, re.M)) > 150, len(out)
     return out
 
 
@@ -185,7 +176,7 @@ def build():
         assert not missing, (l, missing)
     return json.dumps({
         "version": re.search(r'versionName = "([^"]+)"', (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8"))[1],
-        "texts": langs, "pids": pids(), "freeze": freeze(), "uas": uas, "styles": styles, "names": names,
+        "texts": langs, "pids": pids(), "uas": uas, "styles": styles, "names": names,
         "makes": makes, "models": models, "wmi": wmi,
         "dtc": {"parts": parts, "faults": faults, "specific": specific, "psa": groups, "table": dtc},
     }, ensure_ascii=False, indent=1) + "\n"

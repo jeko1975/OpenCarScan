@@ -81,10 +81,22 @@ class Protocol(unittest.TestCase):
         self.assertEqual(["ATTP6", "0100", "ATTP8", "0100", "ATTP7", "0100", "ATDPN"], w.sent)
 
     def test_odometer(self):
-        pages = {"0160": "4160 00000001", "0180": "4180 00000001", "01A0": "41A0 04000000", "01A6": "41A6 0008499A"}
-        w = Wire(lambda c: pages.get(c, "NO DATA") + "\r\r>")
-        self.assertAlmostEqual(54313, Elm(w).odometer({0x0D, 0x60}), 0)
+        w = Wire(lambda c: ("41A6 0008499A" if c == "01A6" else "NO DATA") + "\r\r>")
+        self.assertAlmostEqual(54313, Elm(w).odometer({0x0D, 0xA6}), 0)
         self.assertIsNone(Elm(w).odometer({0x0D}))
+        self.assertEqual(1, len(w.sent))
+
+    def test_many_values_in_one_answer(self):
+        pages = {"0100": "4100 00000001", "0120": "4120 00000001", "0140": "4140 00000001", "0160": "4160 02010000", "0167": "4167 01 6E 00",
+                 "0170": "00C\r0:4170 03 0F00 0E\r1:80 0000000000 AA", "ATDPN": "A6"}
+        w = Wire(lambda c: pages.get(c, "NO DATA") + "\r\r>")
+        e = Elm(w)
+        have = e.supported()
+        self.assertEqual((True, False), (0x67 in have, 0x167 in have))
+        n = len(w.sent)
+        self.assertEqual((120, 116), (e.read(BY_ID["BOOST_ASKED"]), e.read(BY_ID["BOOST"])))
+        self.assertEqual(n + 1, len(w.sent))
+        self.assertEqual(70, e.read(BY_ID["COOLANT_1"]))
 
     def test_vin(self):
         self.assertEqual(VIN, saying("014\r0: 49 02 01 4C 36 54\r1: 30 30 30 30 30 30 53\r2: 30 30 30 30 30 30 31").vin())

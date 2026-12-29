@@ -2,6 +2,8 @@
 
 <p align="center"><b>OBD-II dashboard and diagnostics for Android, Android Auto and Windows.</b> Free, no ads, no account. · <a href="README.it.md">Italiano</a></p>
 
+<p align="center"><a href="https://github.com/jeko1975/OpenCarScan/releases/latest"><b>Download for Android and Windows</b></a></p>
+
 <p align="center"><img src="docs/windows.png" width="800" alt="OpenCarScan on Windows: dashboard with a yellow rev counter, live values and explained trouble codes"></p>
 
 With an ELM327 adapter in the car's OBD socket it shows the engine values and explains why the warning light is on.

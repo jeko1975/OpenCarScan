@@ -2,6 +2,8 @@
 
 <p align="center"><b>Cruscotto e diagnosi OBD-II per Android, Android Auto e Windows.</b> Gratis, senza pubblicità né account. · <a href="README.md">English</a></p>
 
+<p align="center"><a href="https://github.com/jeko1975/OpenCarScan/releases/latest"><b>Scarica per Android e Windows</b></a></p>
+
 <p align="center"><img src="docs/windows-it.png" width="800" alt="OpenCarScan su Windows: cruscotto col contagiri giallo, valori dell'auto e codici di errore spiegati"></p>
 
 Con un adattatore ELM327 nella presa OBD dell'auto mostra i valori del motore e spiega perché è accesa la spia.

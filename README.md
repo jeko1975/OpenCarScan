@@ -1,4 +1,4 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="branding/logo-scuro.svg"><img src="branding/logo.svg" width="420" alt="OpenCarScan"></picture></p>
+<p align="center"><img src="branding/logo.svg" width="420" alt="OpenCarScan"></p>
 
 <p align="center"><b>OBD-II dashboard and diagnostics for Android, Android Auto and Windows.</b> Free, no ads, no account. · <a href="README.it.md">Italiano</a></p>
 

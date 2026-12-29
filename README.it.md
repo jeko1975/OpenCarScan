@@ -11,7 +11,7 @@ Con un adattatore ELM327 nella presa OBD dell'auto mostra i valori del motore e 
 - **Codici di errore spiegati** in italiano: memorizzati, in attesa e permanenti, i valori salvati al momento del guasto, i controlli sulle emissioni e i test interni della centralina.
 - **26 cruscotti animati**, dieci ispirati ad auto famose, sul telefono, in auto e sul PC.
 - **Tutti i valori standard** di cui abbiamo trovato una formula verificata, più di 140, e il consumo del momento.
-- **Viaggi**: registra ogni valore col suo orario, poi mostra strada, tempi, carburante, costo e 0-100 km/h, rivede il viaggio sul cruscotto o lo esporta in CSV.
+- **Viaggi**: registra ogni valore col suo orario, poi mostra strada, tempi, carburante, costo e 0-100 km/h, rivede il viaggio sul cruscotto, lo esporta in CSV o lo passa a un altro telefono o PC. Su Android registra anche a schermo spento.
 - **Grafici** fino a sei valori, dal vivo o da una registrazione.
 - **Avvisi**: un suono e un messaggio quando un valore supera i limiti che scegli o compare un codice nuovo.
 - **Manutenzione** a chilometri o a tempo, **terminale di sola lettura** e **cruscotto allo specchio** da riflettere di notte nel parabrezza.
@@ -39,7 +39,7 @@ Da Android 8. Si sceglie l'adattatore dall'ingranaggio; sull'auto si apre OpenCa
 
 <img src="docs/strumenti.png" height="400" alt="Gli strumenti sul telefono e un viaggio registrato coi suoi grafici">
 
-L'icona del grafico apre gli strumenti; toccando un valore si vede il suo grafico. Le registrazioni restano sul dispositivo e sono lo stesso file su Android e Windows.
+L'icona del grafico apre gli strumenti; toccando un valore si vede il suo grafico. Le registrazioni restano sul dispositivo e sono lo stesso file su Android e Windows: *Passa a un altro dispositivo* dentro il viaggio, *Importa un viaggio* dall'altra parte.
 
 Android Auto nasconde le app che non vengono dal Play Store. Per vederla: impostazioni di Android Auto → dieci tocchi su *Versione* → ⋮ →
 *Impostazioni sviluppatore* → *Origini sconosciute*, poi accenderla in *Personalizza Avvio app*. Su certi telefoni non basta: `tools/installa.ps1` la installa dal PC dichiarando il Play Store come provenienza.

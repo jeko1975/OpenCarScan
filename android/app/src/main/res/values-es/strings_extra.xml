@@ -27,7 +27,7 @@
     <string name="rec_code_new">Apareció a las %1$s</string>
     <string name="rec_problem_space">Detenida: queda poco espacio en el teléfono</string>
     <string name="rec_problem_write">Detenida: no se puede escribir el archivo</string>
-    <string name="rec_manual_hint">Sin Android Auto deja la app abierta, o Android puede cerrarla. Se detiene sola tras 3 minutos sin datos.</string>
+    <string name="rec_manual_hint">Sigue aunque la pantalla esté apagada o haya otras apps abiertas. Se detiene sola tras 3 minutos sin datos.</string>
     <string name="hist_delete">Borrar</string>
     <string name="rec_title">Viajes y grabaciones</string>
     <string name="rec_hint">Cada valor con su hora: gráfico, distancia, consumo y CSV. Todo se queda en este dispositivo.</string>
@@ -99,4 +99,11 @@
     <string name="usb_denied">Android no ha dado acceso al adaptador USB</string>
     <string name="rec_start_short">Grabar</string>
     <string name="rec_stop_short">● Parar</string>
+    <string name="rec_send">Pasar a otro dispositivo</string>
+    <string name="rec_send_sub">Un archivo para importar en OpenCarScan, en el móvil o el PC</string>
+    <string name="rec_import">Importar un viaje</string>
+    <string name="rec_import_sub">Un archivo .ocs de otro dispositivo</string>
+    <string name="rec_imported">Importados: %1$d</string>
+    <string name="rec_import_dup">Ya en la lista: %1$d</string>
+    <string name="rec_import_bad">No son viajes de OpenCarScan: %1$d</string>
 </resources>

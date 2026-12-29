@@ -11,7 +11,7 @@ With an ELM327 adapter in the car's OBD socket it shows the engine values and ex
 - **Trouble codes explained**: stored, pending and permanent, the values saved when the fault happened, emission readiness checks and the control unit's own tests.
 - **26 animated dashboards**, ten of them inspired by famous cars, on the phone, in the car and on the PC.
 - **Every standard value** we could find a verified formula for, more than 140, plus the consumption right now.
-- **Trips**: record every value with its time, then see distance, times, fuel, cost and 0 to 100 km/h, play the trip back on the dashboard, or export it as CSV.
+- **Trips**: record every value with its time, then see distance, times, fuel, cost and 0 to 100 km/h, play the trip back on the dashboard, export it as CSV, or send it to another phone or PC. Android keeps recording with the screen off.
 - **Charts** of up to six values, live or from a recording.
 - **Alerts**: a sound and a message when a value goes past the limits you choose or a new trouble code appears.
 - **Maintenance** by distance or time, a **read-only terminal**, and the **dashboard mirrored** to be reflected in the windscreen at night.
@@ -39,7 +39,7 @@ Android 8 or later. Pick the adapter from the gear icon; in the car open OpenCar
 
 <img src="docs/strumenti.png" height="400" alt="The tools on the phone, and a recorded trip with its charts">
 
-The chart icon opens the tools; tap a value to see its chart. Recordings stay on the device and are the same file on Android and Windows.
+The chart icon opens the tools; tap a value to see its chart. Recordings stay on the device and are the same file on Android and Windows: *Send to another device* in a trip, *Import a trip* on the other side.
 
 Android Auto hides apps that do not come from the Play Store. To see it: Android Auto settings → tap *Version* ten times → ⋮ → *Developer
 settings* → *Unknown sources*, then enable it in *Customize launcher*. On some phones this is not enough: `tools/installa.ps1` installs it from the PC declaring the Play Store as its source.

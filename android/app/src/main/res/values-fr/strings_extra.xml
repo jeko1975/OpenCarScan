@@ -27,7 +27,7 @@
     <string name="rec_code_new">Apparu à %1$s</string>
     <string name="rec_problem_space">Arrêté : il reste peu d\'espace sur le téléphone</string>
     <string name="rec_problem_write">Arrêté : impossible d\'écrire le fichier</string>
-    <string name="rec_manual_hint">Sans Android Auto, gardez l\'app ouverte, sinon Android peut la fermer. S\'arrête seul après 3 minutes sans données.</string>
+    <string name="rec_manual_hint">Continue même écran éteint ou avec d\'autres applications ouvertes. S\'arrête seul après 3 minutes sans données.</string>
     <string name="hist_delete">Supprimer</string>
     <string name="rec_title">Trajets et enregistrements</string>
     <string name="rec_hint">Chaque valeur avec son heure : graphique, distance, consommation et CSV. Tout reste sur cet appareil.</string>
@@ -99,4 +99,11 @@
     <string name="usb_denied">Android n\'a pas autorisé l\'accès à l\'adaptateur USB</string>
     <string name="rec_start_short">Enreg.</string>
     <string name="rec_stop_short">● Arrêter</string>
+    <string name="rec_send">Envoyer vers un autre appareil</string>
+    <string name="rec_send_sub">Un fichier à importer dans OpenCarScan, sur téléphone ou PC</string>
+    <string name="rec_import">Importer un trajet</string>
+    <string name="rec_import_sub">Un fichier .ocs d\'un autre appareil</string>
+    <string name="rec_imported">Importés : %1$d</string>
+    <string name="rec_import_dup">Déjà dans la liste : %1$d</string>
+    <string name="rec_import_bad">Pas des trajets OpenCarScan : %1$d</string>
 </resources>

@@ -337,6 +337,26 @@ class Recorder:
                         "newCodes": sum(n for _, _, n in r["codes"]), "price": c.get("price", 0)} | trip(r, c.get("fuel", ""), c.get("cc", 0)))
         return out
 
+    def bring(self, data):
+        """Un viaggio arrivato da un altro dispositivo: "done", "already" o "bad". L'inizio, al millesimo, dice se c'e' gia'."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        part = self.folder / "arrivo.parte"
+        try:
+            part.write_bytes(data)
+            r = read(part)
+            if not r["series"] or not 0 < r["start"] < 10 ** 14:
+                return "bad"
+            file = self.folder / f"{r['start']}.ocs"
+            if file.exists():
+                return "already"
+            part.rename(file)
+            return "done"
+        except (OSError, ValueError, IndexError) as x:
+            self.log(f"importazione: {x}")
+            return "bad"
+        finally:
+            part.unlink(missing_ok=True)
+
     def keep(self, name, on):
         mark = self.path(name).with_suffix(".tieni")
         mark.touch() if on else mark.unlink(missing_ok=True)

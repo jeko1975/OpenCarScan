@@ -2,6 +2,7 @@
 import ctypes
 import os
 import sys
+import threading
 from pathlib import Path
 
 import webview
@@ -48,12 +49,15 @@ class Window:
     def full(self):
         self.window.toggle_fullscreen()
 
-    def save(self, name, text):
+    def choose(self, kind):
+        return [Path(f) for f in self.window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=(kind,)) or ()]
+
+    def save(self, name, data):
         got = self.window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name)
         if not got:
             return ""
         file = got if isinstance(got, str) else got[0]
-        Path(file).write_text(text, encoding="utf-8")
+        Path(file).write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
         return file
 
 
@@ -81,9 +85,21 @@ def main():
     window.events.restored += lambda: state.update(max=False)
     window.events.resized += resized
     window.events.closing += lambda: write_json(place, state)
+
+    def end():
+        app.recorder.stop()
+        app.obd.stop()
+        os._exit(0)
+
+    def closed():
+        # Una volta il processo e' rimasto vivo senza finestra, e da li' il programma non si riapriva piu'.
+        late = threading.Timer(4, end)
+        late.daemon = True
+        late.start()
+
+    window.events.closed += closed
     webview.start(private_mode=False, storage_path=str(DATA / "webview"), icon=str(HERE / "opencarscan.ico"))
-    app.obd.stop()
-    app.recorder.stop()
+    end()
 
 
 if __name__ == "__main__":

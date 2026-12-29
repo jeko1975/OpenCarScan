@@ -148,6 +148,16 @@ class App:
         name = time.strftime("OpenCarScan-%Y-%m-%d-%H%M.csv", time.localtime(r["start"] / 1000))
         return {"file": self.window.save(name, text) if self.window else ""}
 
+    def api_send(self, q):
+        """Il viaggio cosi' com'e', da importare su un altro dispositivo."""
+        file = self.recorder.path(q["name"])
+        name = time.strftime("OpenCarScan-%Y-%m-%d-%H%M.ocs", time.localtime(int(file.stem) / 1000))
+        return {"file": self.window.save(name, file.read_bytes()) if self.window else ""}
+
+    def api_import(self, _):
+        files = self.window.choose("OpenCarScan (*.ocs)") if self.window else []
+        return {"got": [self.recorder.bring(f.read_bytes()) if f.stat().st_size <= 64 << 20 else "bad" for f in files]}
+
     def api_raw(self, q):
         return {"lines": self.obd.ask_raw(str(q["cmd"])[:12])}
 

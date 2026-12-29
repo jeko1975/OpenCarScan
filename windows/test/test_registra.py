@@ -78,6 +78,15 @@ class Recordings(unittest.TestCase):
         self.assertEqual([], g.feed([], ["P0133"], limits))  # quelli gia' presenti non sono nuovi
         self.assertEqual([["code", "P0420"]], g.feed([], ["P0133", "P0420"], limits))
 
+    def test_import(self):
+        self.write([(0, "SPEED", 50), (6000, "SPEED", 60)])
+        data = self.file.read_bytes()
+        with tempfile.TemporaryDirectory() as d:
+            r = Recorder(d, None, lambda _: None)
+            self.assertEqual(["done", "already", "bad", "bad"], [r.bring(data), r.bring(data), r.bring(b"altro"), r.bring(data[:22])])
+            self.assertEqual(data, r.files()[0].read_bytes())
+            self.assertEqual(1, len(list(r.folder.iterdir())))
+
     def test_csv(self):
         r = self.write([(0, "SPEED", 50), (100, "VOLTAGE", 14.1), (500, "SPEED", 51)], codes=[(600, "P0420", True)])
         rows = csv(r, ["Data", "Ora", "Secondi", "Codici"], {"SPEED": "Velocità (km/h)", "VOLTAGE": "Tensione (V)"}, True).splitlines()

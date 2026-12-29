@@ -1,10 +1,13 @@
 package dev.opencarscan
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +40,7 @@ import dev.opencarscan.obd.Recording
 import dev.opencarscan.obd.Replay
 import dev.opencarscan.obd.TripCalc
 import dev.opencarscan.ui.StripsView
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.DateFormat
 import java.text.DecimalFormatSymbols
@@ -178,10 +182,14 @@ class ToolsActivity : Activity() {
 
     private fun trips() {
         hint(getString(R.string.rec_hint))
-        val go = button("") { if (Recorder.on) Recorder.stop(hand = true) else Recorder.start(); tick?.invoke() }
+        val go = button("") { if (Recorder.on) Recorder.stop(hand = true) else { Recorder.start(); askNotice() }; tick?.invoke() }
         val state = hint("")
         val s = PhoneUi.section(this, null)
-        PhoneUi.switchRow(s, R.drawable.ic_car, PhoneUi.GREEN, getString(R.string.rec_auto), getString(R.string.rec_auto_sub), Recorder.auto(this)) { Recorder.setAuto(this, it) }
+        PhoneUi.switchRow(s, R.drawable.ic_car, PhoneUi.GREEN, getString(R.string.rec_auto), getString(R.string.rec_auto_sub), Recorder.auto(this)) { Recorder.setAuto(this, it); if (it) askNotice() }
+        PhoneUi.row(s, R.drawable.ic_link, PhoneUi.BLUE, getString(R.string.rec_import), getString(R.string.rec_import_sub)) {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_IMPORT)
+        }
         group(s)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(list)
@@ -199,6 +207,33 @@ class ToolsActivity : Activity() {
             if (was != Recorder.on) { was = Recorder.on; loadTrips(list) }
         }
         tick?.invoke()
+    }
+
+    /** Da Android 13 la notifica della registrazione vuole il permesso; senza, si registra lo stesso. */
+    private fun askNotice() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+    }
+
+    @Deprecated("Activity.onActivityResult")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(code, result, data)
+        if (code != REQ_IMPORT || result != RESULT_OK || data == null) return
+        val files = data.clipData?.let { c -> List(c.itemCount) { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
+        Thread {
+            val got = files.map { u ->
+                runCatching {
+                    val b = contentResolver.openInputStream(u)!!.use { i -> ByteArrayOutputStream().also { o -> val buf = ByteArray(64 * 1024); while (o.size() <= MAX_FILE) { val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n) } } }
+                    if (b.size() > MAX_FILE) Recorder.Import.BAD else Recorder.import(applicationContext, b.toByteArray())
+                }.onFailure { Diag.error("importazione", it) }.getOrDefault(Recorder.Import.BAD)
+            }
+            runOnUiThread {
+                Toast.makeText(this, listOf(Recorder.Import.DONE to R.string.rec_imported, Recorder.Import.ALREADY to R.string.rec_import_dup, Recorder.Import.BAD to R.string.rec_import_bad)
+                    .mapNotNull { (k, t) -> got.count { it == k }.takeIf { it > 0 }?.let { getString(t, it) } }.joinToString("\n"), Toast.LENGTH_LONG).show()
+                if (!isDestroyed && now == Page.TRIPS) open(Page.TRIPS)
+            }
+        }.start()
     }
 
     private fun loadTrips(list: LinearLayout) = Thread {
@@ -262,6 +297,7 @@ class ToolsActivity : Activity() {
         val more = PhoneUi.section(this, null)
         PhoneUi.switchRow(more, R.drawable.ic_backup, PhoneUi.GREEN, "★ " + getString(R.string.rec_keep), null, item.keep) { Recorder.keep(item.file, it) }
         PhoneUi.row(more, R.drawable.ic_list, PhoneUi.BLUE, getString(R.string.rec_export), getString(R.string.rec_export_sub)) { export(r) }
+        PhoneUi.row(more, R.drawable.ic_link, PhoneUi.LAVENDER, getString(R.string.rec_send), getString(R.string.rec_send_sub)) { share(r, "ocs", "application/octet-stream") { item.file.copyTo(it, overwrite = true) } }
         PhoneUi.row(more, R.drawable.ic_settings, PhoneUi.CORAL, getString(R.string.rec_delete)) {
             AlertDialog.Builder(this).setTitle(R.string.rec_delete).setMessage(R.string.rec_delete_ask)
                 .setPositiveButton(R.string.hist_delete) { _, _ -> Recorder.delete(item.file); open(Page.TRIPS) }.setNegativeButton(R.string.obd_cancel, null).show()
@@ -269,15 +305,18 @@ class ToolsActivity : Activity() {
         group(more)
     }
 
-    private fun export(r: Recording) = Thread {
+    private fun export(r: Recording) = share(r, "csv", "text/csv") {
+        val headers = listOf(R.string.rec_csv_date, R.string.rec_csv_time, R.string.rec_csv_sec, R.string.rec_codes).map { getString(it) }
+        it.writeText(RecFile.csv(r, headers, DecimalFormatSymbols.getInstance().decimalSeparator == ','))
+    }
+
+    private fun share(r: Recording, end: String, type: String, write: (File) -> Unit) = Thread {
         runCatching {
-            val headers = listOf(R.string.rec_csv_date, R.string.rec_csv_time, R.string.rec_csv_sec, R.string.rec_codes).map { getString(it) }
-            val text = RecFile.csv(r, headers, DecimalFormatSymbols.getInstance().decimalSeparator == ',')
-            val f = File(File(cacheDir, "share").apply { mkdirs() }, "OpenCarScan-%tY-%<tm-%<td-%<tH%<tM.csv".format(Date(r.start)))
-            f.writeText(text)
+            val f = File(File(cacheDir, "share").apply { mkdirs() }, "OpenCarScan-%tY-%<tm-%<td-%<tH%<tM.$end".format(Date(r.start)))
+            write(f)
             runOnUiThread {
                 val uri = FileProvider.getUriForFile(this, "$packageName.share", f)
-                val send = Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 send.clipData = ClipData.newRawUri(null, uri)
                 startActivity(Intent.createChooser(send, f.name))
             }
@@ -439,6 +478,9 @@ class ToolsActivity : Activity() {
         private const val TAG = "strumenti"
         private const val KEY_CHART = "chart"
         private const val MAX = 6
+        private const val REQ_IMPORT = 5
+        /** Un viaggio di un giorno intero ci sta comodo. */
+        private const val MAX_FILE = 64 * 1024 * 1024
         private var said = ""
     }
 }

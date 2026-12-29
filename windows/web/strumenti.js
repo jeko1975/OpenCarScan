@@ -181,7 +181,8 @@ async function trips(page) {
   const top = () => {
     const on = state.recording.on;
     head.replaceChildren(el('div', {className: 'pair'}, button(on ? T('rec_stop') : T('rec_start'), () => api('record', {on: !on}), on ? 'danger' : 'strong'),
-      button(`${T('rec_auto')}: ${T(state.record ? 'win_yes' : 'win_no')}`, () => api('save', {record: !state.record}), state.record ? 'on' : '')),
+      button(`${T('rec_auto')}: ${T(state.record ? 'win_yes' : 'win_no')}`, () => api('save', {record: !state.record}), state.record ? 'on' : ''),
+      button(T('rec_import'), bring)),
       line(state.recording.problem ? T('rec_problem_write') : on ? `● ${T('rec_now')}${state.recording.start ? ' · ' + clock(Date.now() - state.recording.start) : ''}` : T('rec_auto_sub'), state.recording.problem || on ? 'bad' : ''));
   };
   const fill = async () => {
@@ -193,6 +194,12 @@ async function trips(page) {
       ...all.map(r => el('button', {onclick: () => trip(page, r)}, el('b', {textContent: `${when(r.start)}${r.keep ? ' ★' : ''}`}),
         el('small', {textContent: [r.car === 'sim' && T('rec_sim'), lasting(r.ms / 1000), far(r.km), per100(r), cost(r), r.newCodes && plural2(r.newCodes)].filter(Boolean).join(' · ')}))),
       line(T('rec_rule', 200)));
+  };
+  const bring = async () => {
+    const {got} = await api('import'), n = k => got.filter(g => g === k).length;
+    if (!got.length) return;
+    toast([n('done') && T('rec_imported', n('done')), n('already') && T('rec_import_dup', n('already')), n('bad') && T('rec_import_bad', n('bad'))].filter(Boolean).join(' · '));
+    fill();
   };
   const plural2 = n => `${T('rec_codes')}: ${n}`;
   let was = null;
@@ -227,7 +234,7 @@ async function trip(page, item) {
       tile('trip_fuel', t.litres != null && volume(t.litres)), tile('trip_use', per100(t)), tile('trip_cost', cost(t)), tile('rec_100', t.to100 && T('rec_100_value', num(t.to100[0], 1), num(t.to100[1], 1)))].filter(Boolean)),
     t.litres == null ? line(T('trip_no_fuel')) : r.series.FUEL_RATE ? '' : line(T('trip_estimate')),
     ...r.codes.map(([at, c, fresh]) => row(c, fresh ? T('rec_code_new', new Date(r.start + at).toLocaleTimeString(start.lang)) : T('rec_code_old'), fresh ? 'bad' : '')),
-    el('div', {className: 'bar'}, button(T('rec_play'), () => play(r), 'strong'), button('−', () => zoom(2)), button('+', () => zoom(0.5)), keep, button(T('rec_export'), save), button(T('hist_delete'), remove, 'danger')),
+    el('div', {className: 'bar'}, button(T('rec_play'), () => play(r), 'strong'), button('−', () => zoom(2)), button('+', () => zoom(0.5)), keep, button(T('rec_export'), save), button(T('rec_send'), send), button(T('hist_delete'), remove, 'danger')),
     strips.box, chips(all, chosen, () => strips.show(chosen)));
   strips.show(chosen);
   async function save() {
@@ -235,6 +242,9 @@ async function trip(page, item) {
       const {file} = await api('csv', {name: item.name, headers: [T('rec_csv_date'), T('rec_csv_time'), T('rec_csv_sec'), T('rec_codes')], names: Object.fromEntries(all.map(i => [i, `${name(PID[i])}${isTemp(PID[i]) ? ' (°C)' : PID[i].unit !== 'val_unit_none' ? ` (${T(PID[i].unit)})` : ''}`]))});
       if (file) toast(T('win_saved', file));
     } catch { toast(T('rec_export_error')); }
+  }
+  async function send() {
+    try { const {file} = await api('send', {name: item.name}); if (file) toast(T('win_saved', file)); } catch { toast(T('rec_export_error')); }
   }
   async function remove() {
     if (!await confirm2(T('rec_delete'), T('rec_delete_ask'), T('hist_delete'), true)) return;

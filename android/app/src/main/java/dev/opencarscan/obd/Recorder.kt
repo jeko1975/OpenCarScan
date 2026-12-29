@@ -8,6 +8,7 @@ import dev.opencarscan.AppPrefs
 import dev.opencarscan.Diag
 import dev.opencarscan.Garage
 import dev.opencarscan.ObdApp
+import dev.opencarscan.RecordService
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
@@ -82,7 +83,11 @@ object Recorder {
         news = NewReadings().also { it.of(Obd.state) } // quello che c'e' gia' e' di prima
         Obd.acquire(TAG, all = true, watch = Obd.Watch(emptyList(), faults = true))
         alive()
+        ObdApp.orNull?.let(RecordService::start)
     }
+
+    /** Se all'avvio Android non ha voluto il servizio in sottofondo, si riprova con l'app davanti. */
+    fun onAppOpen(context: Context) { if (on) RecordService.start(context) }
 
     fun stop(hand: Boolean = false) {
         byHand = hand
@@ -91,6 +96,7 @@ object Recorder {
         main.removeCallbacks(idle)
         Obd.release(TAG)
         close()
+        RecordService.stop()
     }
 
     private fun alive() { main.removeCallbacks(idle); main.postDelayed(idle, IDLE_MS) }
@@ -191,6 +197,21 @@ object Recorder {
                 Item(f, Head(r.start, r.ms, r.car, r.codes.count { it.fresh }), TripCalc.of(r, fuelOf(c), c?.cc ?: 0.0), c?.price ?: 0.0).also { summaries[sign(f, c)] = it }
             }.onFailure { Diag.error("registrazione illeggibile", it) }.getOrNull()
         }
+    }
+
+    enum class Import { DONE, ALREADY, BAD }
+
+    /** Un viaggio arrivato da un altro dispositivo. L'inizio, al millesimo, dice se c'e' gia'. */
+    fun import(context: Context, bytes: ByteArray): Import {
+        val r = runCatching { RecFile.read(bytes) }.getOrNull()
+        if (r == null || r.series.isEmpty() || r.start !in 1..99_999_999_999_999L) return Import.BAD
+        val f = File(folder(context).apply { mkdirs() }, "${r.start}.ocs")
+        if (f.exists()) return Import.ALREADY
+        val part = File(f.path + ".parte")
+        return try {
+            part.writeBytes(bytes)
+            if (part.renameTo(f)) Import.DONE else Import.BAD
+        } finally { part.delete() }
     }
 
     fun keep(f: File, on: Boolean) { if (on) mark(f).createNewFile() else mark(f).delete() }

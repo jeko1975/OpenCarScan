@@ -144,6 +144,7 @@ class MainActivity : Activity() {
         detailsKey = ""
         Obd.addListener(update)
         ObdAlerts.listeners += alert
+        Recorder.onAppOpen(this)
         Obd.acquire(tag, all = true, fast = true, watch = Obd.Watch(emptyList(), faults = true))
         startReplay()
         if (Obd.state.status == Obd.Status.CONNECTED) Obd.requestDtcs()

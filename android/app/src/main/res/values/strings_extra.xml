@@ -27,7 +27,7 @@
     <string name="rec_code_new">Appeared at %1$s</string>
     <string name="rec_problem_space">Stopped: the phone is running out of space</string>
     <string name="rec_problem_write">Stopped: the file cannot be written</string>
-    <string name="rec_manual_hint">Without Android Auto keep the app open, or Android may close it. It stops on its own after 3 minutes without data.</string>
+    <string name="rec_manual_hint">It goes on with the screen off or with other apps open. It stops on its own after 3 minutes without data.</string>
     <string name="hist_delete">Delete</string>
     <string name="rec_title">Trips and recordings</string>
     <string name="rec_hint">Every value with its time: chart, distance, fuel used and CSV. It all stays on this device.</string>
@@ -99,4 +99,11 @@
     <string name="usb_denied">Android did not give access to the USB adapter</string>
     <string name="rec_start_short">Record</string>
     <string name="rec_stop_short">● Stop</string>
+    <string name="rec_send">Send to another device</string>
+    <string name="rec_send_sub">A file to import in OpenCarScan, on a phone or PC</string>
+    <string name="rec_import">Import a trip</string>
+    <string name="rec_import_sub">An .ocs file from another device</string>
+    <string name="rec_imported">Imported: %1$d</string>
+    <string name="rec_import_dup">Already in the list: %1$d</string>
+    <string name="rec_import_bad">Not OpenCarScan trips: %1$d</string>
 </resources>

@@ -15,6 +15,8 @@ const speedText = v => written(PID.SPEED, v);
 const volume = l => imperial() ? `${num(l / LITRES_GALLON, 2)} gal` : `${num(l, 2)} l`;
 /** Consumo per strada: litri per 100 km, o miglia per gallone americano. */
 const use = per100 => imperial() ? `${num(100 / KM_MILE * LITRES_GALLON / per100, 1)} mpg (US)` : `${num(per100, 1)} l/100 km`;
+/** Elettriche: kWh per 100 km, o per 100 miglia. */
+const energyUse = per100 => imperial() ? `${num(per100 * KM_MILE, 1)} kWh/100 mi` : `${num(per100, 1)} kWh/100 km`;
 const lasting = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} h ${String(m).padStart(2, '0')} min` : m ? `${m} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`; };
 const clock = ms => { const s = Math.round(ms / 1000), p = n => String(n).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + `${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; };
 const when = ms => new Date(ms).toLocaleString(start.lang, {dateStyle: 'medium', timeStyle: 'short'});
@@ -231,8 +233,8 @@ async function trip(page, item) {
   keep.textContent = '★ ' + T('rec_keep'); keep.className = item.keep ? 'on' : '';
   page.replaceChildren(el('div', {className: 'bar'}, button('‹ ' + T('rec_title'), () => { page.replaceChildren(); trips(page); }), el('b', {textContent: when(r.start)})),
     el('div', {className: 'tiles'}, ...[tile('trip_distance', far(t.km)), tile('trip_moving', lasting(t.moving)), tile('trip_still', t.still >= 1 && lasting(t.still)), tile('trip_average', speedText(t.average)), tile('trip_max', speedText(t.max)),
-      tile('trip_fuel', t.litres != null && volume(t.litres)), tile('trip_use', per100(t)), tile('trip_cost', cost(t)), tile('rec_100', t.to100 && T('rec_100_value', num(t.to100[0], 1), num(t.to100[1], 1)))].filter(Boolean)),
-    t.litres == null ? line(T('trip_no_fuel')) : r.series.FUEL_RATE || r.series.FUEL_MASS ? '' : line(T('trip_estimate')),
+      tile('trip_fuel', t.litres != null && volume(t.litres)), tile('trip_use', per100(t)), tile('trip_energy', t.energy >= 0.05 && `${num(t.energy, 1)} kWh`), tile('trip_energy_use', t.energy >= 0.05 && t.km >= 0.5 && energyUse(t.energy / t.km * 100)), tile('trip_cost', cost(t)), tile('rec_100', t.to100 && T('rec_100_value', num(t.to100[0], 1), num(t.to100[1], 1)))].filter(Boolean)),
+    t.litres == null ? t.energy == null && line(T('trip_no_fuel')) : r.series.FUEL_RATE || r.series.FUEL_MASS ? '' : line(T('trip_estimate')),
     ...r.codes.map(([at, c, fresh]) => row(c, fresh ? T('rec_code_new', new Date(r.start + at).toLocaleTimeString(start.lang)) : T('rec_code_old'), fresh ? 'bad' : '')),
     el('div', {className: 'bar'}, button(T('rec_play'), () => play(r), 'strong'), button('−', () => zoom(2)), button('+', () => zoom(0.5)), keep, button(T('rec_export'), save), button(T('rec_send'), send), button(T('hist_delete'), remove, 'danger')),
     strips.box, chips(all, chosen, () => strips.show(chosen)));

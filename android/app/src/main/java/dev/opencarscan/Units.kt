@@ -43,6 +43,9 @@ object Units {
     /** Da litri per 100 km, o in miglia per gallone americano. */
     fun use(per100: Double): String = if (imperial) "${num(100 / KM_PER_MILE * LITRES_PER_GALLON / per100, 1)} mpg (US)" else "${num(per100, 1)} l/100 km"
 
+    /** Elettriche: kWh per 100 km, o per 100 miglia. */
+    fun energyUse(per100: Double): String = String.format(Locale.getDefault(), "%.1f", if (imperial) per100 * KM_PER_MILE else per100) + if (imperial) " kWh/100 mi" else " kWh/100 km"
+
     /** "1 h 05 min", "3 min 20 s" */
     fun lasting(seconds: Double): String {
         val s = Math.round(seconds)

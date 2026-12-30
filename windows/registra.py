@@ -149,6 +149,9 @@ def trip(r, fuel="", cc=0):
             moving += dt
         else:
             still += dt
+    # Elettriche e ibride: l'energia uscita dalla batteria meno quella rientrata. Il segno cambia da un'auto all'altra, il totale di un viaggio no.
+    tp, power = s.get("EV_POWER", [[], []])
+    energy = abs(sum((power[i] + power[i - 1]) / 2 * (tp[i] - tp[i - 1]) for i in range(1, len(tp)) if not broken(tp[i - 1], tp[i]))) / 3_600_000 if len(tp) > 1 else None
     source = next((i for i in ("FUEL_RATE", "FUEL_MASS", "MAF", "MAP") if i in s), None)
     litres = None
     if source:
@@ -168,7 +171,7 @@ def trip(r, fuel="", cc=0):
             if before and not broken(before[0], a):
                 litres += (rate + before[1]) / 2 * (a - before[0]) / 3_600_000
             before = a, rate
-    return {"km": km, "moving": moving, "still": still, "max": max(v, default=0), "average": km / moving * 3600 if moving else 0, "litres": litres,
+    return {"km": km, "moving": moving, "still": still, "max": max(v, default=0), "average": km / moving * 3600 if moving else 0, "litres": litres, "energy": energy,
             "to100": to100(t, v, gaps)}
 
 

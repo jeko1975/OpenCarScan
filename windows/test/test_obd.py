@@ -296,6 +296,95 @@ class Diagnosis(unittest.TestCase):
         self.assertEqual((["P1435"], True), (lambda r: ([c for c, _ in r["codes"]], r["partial"]))(elm.uds_codes(["00B", "0:5902FF143513"])[0]))
 
 
+class Values(unittest.TestCase):
+    """Cambio, gomme, energia e celle (valori.txt)."""
+
+    def test_every_read(self):
+        e = car("FAULTS", ev=elm.TABLES.car("Hyundai", "Kona Electric"))
+        for c in elm.TABLES.extra:
+            e.port.more = c.reads
+            for r in c.reads:
+                self.assertLessEqual({f.id for f in r.fields}, set(e.at(r.address, lambda: e.ev(r))), (c.names[:2], r.cmd))
+
+    def test_which_car(self):
+        ids = lambda *a: {f.id for r in elm.TABLES.others(*a) for f in r.fields}
+        tyres = {"TYRE_FL", "TYRE_FR", "TYRE_RL", "TYRE_RR"}
+        self.assertEqual(tyres | {"GEAR_OIL"}, ids("Ford", "F-150") & (tyres | {"GEAR_OIL"}))
+        self.assertIn("EV_ENERGY_IN", ids("Hyundai", "Kona Electric"))
+        self.assertEqual(set(), ids("Geely", "Starray EM-i"))
+        for c in elm.TABLES.extra:
+            got = {f.id for r in c.reads for f in r.fields}
+            self.assertTrue({"g": got == {"GEAR_OIL"}, "t": got == tyres, "e": got <= {"EV_ENERGY_IN", "EV_ENERGY_OUT", "EV_CHARGING"}}[c.flags], c.names)
+
+    def test_cells(self):
+        e = car("FAULTS", ev=elm.TABLES.car("Nissan", "Leaf"))
+        for make, n in (("Nissan", 96), ("Hyundai", 64), ("Volkswagen", 108), ("Toyota", 96), ("Porsche", 108), ("Honda", 84)):
+            got = e.cells(elm.TABLES.cells_of(make)[0])
+            self.assertEqual(list(range(1, n + 1)), sorted(got), make)
+            self.assertEqual(37, min(got, key=got.get), make)
+            self.assertAlmostEqual(3.71, got[37], delta=0.02)
+        self.assertEqual([], elm.TABLES.cells_of("Geely"))
+
+
+class Together(unittest.TestCase):
+    """Piu' valori in una richiesta sola."""
+    SOME = [BY_ID[i] for i in ("SPEED", "RPM", "LOAD", "COOLANT", "FUEL", "THROTTLE", "INTAKE", "VOLTAGE")]
+
+    def elm(self, answer, single=(0x0C, 0x0D, 0x05)):
+        e = Elm(Wire(lambda c: answer(c) + "\r\r>"))
+        e.protocol, e.together, e.single = "A6", True, set(single)
+        return e
+
+    def test_same_numbers(self):
+        e = car("FAULTS")
+        with unittest.mock.patch("finta.time", unittest.mock.Mock(monotonic=lambda: e.port.start + 50)):  # valori fermi
+            one = [e.read(p) for p in self.SOME]
+            sent, write = [], e.port.write
+            e.port.write = lambda d: (sent.append(d), write(d))
+            self.assertTrue(e.together)
+            self.assertEqual(one, [v for _, v in e.read_all(self.SOME)])
+            self.assertEqual([b"010D0C04052F11\r", b"010F42\r"], sent)
+
+    def test_only_can(self):
+        for s in ("KLINE", "ISO"):
+            e = car(s)
+            e.supported()
+            self.assertFalse(e.together)
+            self.assertIsNotNone(dict((p["id"], v) for p, v in e.read_all(self.SOME))["RPM"])
+
+    def test_refused(self):
+        """Chi non le capisce: uno per volta, e dopo tre volte non si riprova."""
+        ones = {"010C": "410C0BE0", "010D": "410D32", "0105": "41057B"}
+        three = [RPM, BY_ID["SPEED"], BY_ID["COOLANT"]]
+        for bad in ("NO DATA", "?", "7F0112", "410C0BE0", "410C0BE00D32057B99", "410C0BE00D3205", "410D320D32", "410C0BE00D32\r410D31", "00A\r0:410C0BE00D32\r1:057B", "CAN ERROR"):
+            e = self.elm(lambda c: ones.get(c, bad))
+            for _ in range(5):
+                self.assertEqual([760, 50, 83], [v for _, v in e.read_all(three)], bad)
+            self.assertFalse(e.together, bad)
+            self.assertEqual(3, e.port.sent.count("010C0D05"))
+
+    def test_missing_one(self):
+        """Quello che manca si chiede da solo, anche dopo; gli altri restano insieme."""
+        e = self.elm(lambda c: {"0105": "41057B", "010C0D05": "410C0BE00D32", "010C0D": "410C0BE00D32"}.get(c, "?"))
+        for _ in range(3):
+            self.assertEqual([760, 50, 83], [v for _, v in e.read_all([RPM, BY_ID["SPEED"], BY_ID["COOLANT"]])])
+        self.assertEqual(["010C0D05", "0105", "010C0D", "0105", "010C0D", "0105"], e.port.sent)
+
+    def test_long(self):
+        """La risposta in due pezzi; se ne manca un byte non vale niente."""
+        some = [RPM] + [BY_ID[i] for i in ("SPEED", "COOLANT", "FUEL", "VOLTAGE")]
+        for size, want in (("00D", [760, 50, 83, 128 * 100 / 255, 35.595]), ("00E", [None] * 5)):
+            e = self.elm(lambda c: size + "\r0:410C0BE00D32\r1:057B2F80428B0B" if c == "010C0D052F42" else "NO DATA", (0x0C, 0x0D, 0x05, 0x2F, 0x42))
+            for w, (_, v) in zip(want, e.read_all(some)):
+                self.assertAlmostEqual(w, v) if w else self.assertIsNone(v)
+
+    def test_two_units(self):
+        """I valori che danno due centraline si chiedono da soli."""
+        e = Elm(Wire(lambda c: {"0100": "4100181A8000\r410000180000", "ATDPN": "A6"}.get(c, "NO DATA") + "\r\r>"))
+        e.supported()
+        self.assertEqual({0x04, 0x05, 0x0F, 0x11}, e.single)
+
+
 class Units(unittest.TestCase):
     """Tutte le centraline e batteria delle elettriche (centraline.py)."""
 

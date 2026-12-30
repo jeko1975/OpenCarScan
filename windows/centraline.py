@@ -10,6 +10,7 @@ Address = namedtuple("Address", "tx rx ext")
 Slot = namedtuple("Slot", "address kind")
 Field = namedtuple("Field", "id bit length scale add signed little")
 Read = namedtuple("Read", "address cmd fields")
+Cells = namedtuple("Cells", "makes address cmd first bit step count length scale add")  # celle di una risposta, una dopo l'altra
 Car = namedtuple("Car", "names reads flags")  # flags: h = vale anche per le ibride, m = nome che hanno anche auto a benzina
 
 FAULTS, MASK = "19020D", 0x0D  # presenti (01), in attesa (04), confermati (08)
@@ -55,7 +56,7 @@ def once(slots):
 
 
 class Tables:
-    def __init__(self, units, ev, pids):
+    def __init__(self, units, ev, extra, pids):
         self.range = {p["id"]: p["range"] for p in pids if p["did"]} | {"SPEED": [0, 300], "ODOMETER": [1, 2_000_000]}
         self.makes, self.types, self.cars = {}, {}, []
         for l in units:
@@ -64,16 +65,20 @@ class Tables:
                 self.makes |= dict.fromkeys(a.split(";"), once(s for t in b.split(" ") for s in (ALL11 if t == "*" else [slot(t)])))
             else:
                 self.types |= {int(t, 16): b for t in a.split(" ")}
-        for l in ev:
+        # [extra]: cambio, gomme ed energia hanno una tabella per gruppo, che non dipende da quella della batteria; piu' le celle.
+        self.extra, self.cells = [], []
+        for l, cars in [(l, self.cars) for l in ev] + [(l, self.extra) for l in extra]:
             p = l.split("|")
-            if p[0] == "car":
-                self.cars.append(Car([tuple(n.split(":", 1)) for n in p[1].split(";")], [], p[2] if len(p) > 2 else ""))
+            if p[0] == "cell":
+                self.cells.append(Cells(p[1].split(";"), Address(*p[3:6]), p[6], *map(int, p[7:12]), float(p[12]), float(p[13])))
+            elif p[0] == "car":
+                cars.append(Car([tuple(n.split(":", 1)) for n in p[1].split(";")], [], p[2] if len(p) > 2 else ""))
             elif p[0] == "read":
-                fields = [Field(n if n in ("SPEED", "ODOMETER") else "EV_" + n, int(b), int(size), float(scale), float(add), s == "1", little == "1")
+                fields = [Field(n if n in ("SPEED", "ODOMETER") or n.startswith(("GEAR_", "TYRE_")) else "EV_" + n, int(b), int(size), float(scale), float(add), s == "1", little == "1")
                           for n, b, size, scale, add, s, little in (f.split(",") for f in p[6].split(";"))]
-                self.cars[-1].reads.append(Read(Address(*p[2:5]), p[5], fields))
-        self.requests = {f"22{d:04X}" for d in INFO} | {FAULTS} | {r.cmd for c in self.cars for r in c.reads}
-        addresses = {s.address for some in (*self.makes.values(), ALL11, ALL29) for s in some} | {r.address for c in self.cars for r in c.reads}
+                cars[-1].reads.append(Read(Address(*p[2:5]), p[5], fields))
+        self.requests = {f"22{d:04X}" for d in INFO} | {FAULTS} | {r.cmd for c in self.cars + self.extra for r in c.reads} | {c.cmd for c in self.cells}
+        addresses = {s.address for some in (*self.makes.values(), ALL11, ALL29) for s in some} | {r.address for c in self.cars + self.extra for r in c.reads} | {c.address for c in self.cells}
         self.commands = {c for a in addresses for c in turn_on(a) + flow(a)} | {"ATCEA", "ATCP18", "ATSHDB33F1"}
 
     def slots(self, make, protocol):
@@ -89,6 +94,23 @@ class Tables:
         a, b = plain(make), plain(model)
         hybrid = HYBRID.search(b)
         return next(c for c in self.cars if any(plain(m) == a and (n == "*" or b and matches(b, plain(n))) and (not hybrid or "h" in c.flags or HYBRID.search(n)) or m == "*" for m, n in c.names))
+
+    def others(self, make, model):
+        """Letture di cambio, gomme ed energia: di ogni gruppo la tabella del modello, se no quella della marca."""
+        a, b = plain(make), plain(model)
+        out = {}
+        for c in self.extra:
+            if c.flags not in out and any(plain(m) == a and (n == "*" or b and matches(b, plain(n))) for m, n in c.names):
+                out[c.flags] = c.reads
+        return [r for some in out.values() for r in some]
+
+    def cells_of(self, make):
+        """Celle che le auto della marca possono dare, per centralina."""
+        out = {}
+        for c in self.cells:
+            if plain(make) in map(plain, c.makes):
+                out.setdefault((c.address, c.cmd[:2]), []).append(c)
+        return list(out.values())
 
     @property
     def any_car(self):

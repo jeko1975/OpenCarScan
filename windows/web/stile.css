@@ -104,3 +104,9 @@ pre { background: #0E1319; border-radius: 10px; padding: 10px 12px; height: min(
   #link { flex-basis: calc(100% - 60px); }
   header button { flex: 1 1 auto; padding: 8px 10px; font-size: 13px; }
 }
+/* Celle della batteria: una barra per cella, dalla media in su o in giu'. */
+.cells { display: flex; gap: 1px; height: 110px; margin: 8px 0; background: linear-gradient(#fff6, #fff6) center / 100% 1px no-repeat; }
+.cells i { flex: 1; min-width: 1px; position: relative; }
+.cells i:hover { background: #ffffff1c; }
+.cells s { position: absolute; inset-inline: 0; background: #6FA8DC; }
+.cells .low s { background: var(--wait); }

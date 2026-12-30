@@ -183,7 +183,7 @@ def build():
     return json.dumps({
         "version": re.search(r'versionName = "([^"]+)"', (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8"))[1],
         "texts": langs, "pids": pids(), "uas": uas, "styles": styles, "names": names,
-        "ev": ev, "units": units, "faultTypes": {int(t, 16): l.split("|")[2] for l in units if l.startswith("fault") for t in l.split("|")[1].split(" ")},
+        "ev": ev, "extra": lines("valori.txt"), "units": units, "faultTypes": {int(t, 16): l.split("|")[2] for l in units if l.startswith("fault") for t in l.split("|")[1].split(" ")},
         "makes": makes, "models": models, "wmi": wmi,
         "dtc": {"parts": parts, "faults": faults, "specific": specific, "psa": groups, "table": dtc},
     }, ensure_ascii=False, indent=1) + "\n"

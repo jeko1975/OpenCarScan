@@ -284,11 +284,13 @@ class ToolsActivity : Activity() {
         line(getString(R.string.trip_max), ObdPid.SPEED.text(t.max))
         line(getString(R.string.trip_fuel), t.litres?.let(Units::volume))
         line(getString(R.string.trip_use), t.per100?.let(Units::use))
+        line(getString(R.string.trip_energy), t.energy?.takeIf { it >= 0.05 }?.let { "%.1f kWh".format(it) })
+        line(getString(R.string.trip_energy_use), t.energyPer100?.takeIf { t.energy!! >= 0.05 }?.let(Units::energyUse))
         line(getString(R.string.trip_cost), item.cost?.let(::price))
         t.to100?.let { line(getString(R.string.rec_100), String.format(Locale.getDefault(), "%.1f s ± %.1f", it.first, it.second)) }
         for (c in r.codes) line(c.code, if (c.fresh) getString(R.string.rec_code_new, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(r.start + c.t))) else getString(R.string.rec_code_old), if (c.fresh) ObdUi.BAD else PhoneUi.TEXT)
         group(s)
-        if (t.litres == null) hint(getString(R.string.trip_no_fuel)) else if (ObdPid.FUEL_RATE !in r.series && ObdPid.FUEL_MASS !in r.series) hint(getString(R.string.trip_estimate))
+        if (t.litres == null && t.energy != null) Unit else if (t.litres == null) hint(getString(R.string.trip_no_fuel)) else if (ObdPid.FUEL_RATE !in r.series && ObdPid.FUEL_MASS !in r.series) hint(getString(R.string.trip_estimate))
         button(getString(R.string.rec_play)) { Replay.start(r); back(EXTRA_REPLAY) }
 
         val all = r.series.keys.toList()

@@ -442,4 +442,5 @@ def shadow(short, long):
     return a == b and (x == "*" or y.lstrip("^=").startswith(x.lstrip("^=")))
 
 
-main(Path(sys.argv[1]))
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

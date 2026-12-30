@@ -62,6 +62,13 @@ class Recordings(unittest.TestCase):
         self.assertEqual(0, registra.litres_per_hour({"RPM": 0, "MAF": 3}, "petrol", 0))
         self.assertAlmostEqual(1.05, registra.litres_per_hour({"RPM": 800, "MAP": 35, "INTAKE": 25}, "petrol", 1600) * 1.0, 0)
 
+    def test_energy(self):
+        """10 kW per mezz'ora, poi 5 kW indietro per sei minuti: 4,5 kWh, qualunque sia il segno della corrente."""
+        for sign in (1, -1):
+            t = list(range(0, 36 * 60_000 + 1, 1000))
+            r = {"series": {"SPEED": [t, [50] * len(t)], "EV_POWER": [t, [sign * (10 if x < 30 * 60_000 else -5) for x in t]]}, "gaps": [], "fuel": ""}
+            self.assertAlmostEqual(4.5, registra.trip(r)["energy"], delta=0.02)
+
     def test_to_100(self):
         s, e = trip(self.write([(t * 500, "SPEED", 0 if t < 4 else min(120, (t - 4) * 5)) for t in range(40)]))["to100"]
         self.assertAlmostEqual(10, s, 0)

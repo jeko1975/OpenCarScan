@@ -23,7 +23,7 @@ const num = (v, d) => { if (Math.abs(v) < 0.5 * 10 ** -d) v = 0; return v.toLoca
 const isTemp = p => p.unit === '';
 const name = p => T(p.label, ...p.args || []);
 const unit = p => isTemp(p) ? symbol() : T(other(p)?.[0] || p.unit);
-const format = (p, v) => { const o = other(p); return num(isTemp(p) ? degrees(v) : o ? v * o[1] : v, p.decimals + (o ? o[2] : 0)); };
+const format = (p, v) => { if (p.id === 'EV_CHARGING') return T(v ? 'val_yes' : 'val_no'); const o = other(p); return num(isTemp(p) ? degrees(v) : o ? v * o[1] : v, p.decimals + (o ? o[2] : 0)); };
 const written = (p, v) => `${v == null ? '--' : format(p, v)} ${unit(p)}`.trimEnd();
 
 // ---- cruscotto ----
@@ -160,6 +160,7 @@ function faults() {
     out.push(!on ? plain(T('obd_dtc_wait'), 'off') : state.failed ? plain(T('obd_dtc_failed'), 'bad') : plain(T('obd_dtc_reading'), 'off'));
     return [...out, ...functions(on)];
   }
+  if (!state.moving) out.push(...quick(d, on));
   // Chi ha risposto si scrive solo se sono in piu' d'uno.
   const many = new Set([...[d.stored, d.pending, d.permanent].flatMap(l => l ? l.codes.map(c => c[1]) : []), ...(d.sinceClear?.ecus || []).map(e => e.ecu), ...(d.tests?.tests || []).map(t => t.ecu)]).size > 1;
   const by = ecu => many && ecu ? ' · ' + T('obd_diag_ecu', ecu) : '';
@@ -214,7 +215,39 @@ function faults() {
     });
     if (ecus.length) { if (clear.partial || trip?.outcome === 'failed') out.push(line(T('obd_diag_partial'), 'bad')); out.push(line(T('obd_diag_readiness_note'))); }
   }
-  return [...out, ...tests(d.tests, on, by), ...units(state.scan, on), ...functions(on)];
+  return [...out, ...tests(d.tests, on, by), ...cells(state.cells, on), ...units(state.scan, on), ...functions(on)];
+}
+
+/** Celle della batteria di trazione una per una: solo dove la tabella della marca le ha. */
+function cells(s, on) {
+  if (!state.supported?.some(i => i === 'EV_VOLTAGE' || i === 'EV_SOC') || !state.hasCells) return [];
+  const out = [el('h2', {textContent: T('cells_title')})], ask = on && el('div', {className: 'buttons'}, button(T('cells_read'), () => api('ask', {what: ['cells']})));
+  if (!s) return [...out, line(T('cells_hint')), ask];
+  if (s.running) return [...out, plain(T('cells_reading'), 'off')];
+  const all = Object.entries(s.volts).map(([n, v]) => [+n, v]).sort((a, b) => a[0] - b[0]);
+  if (!all.length) return [...out, plain(T('cells_none'), 'off'), ask];
+  const {mean, reach} = spread(all), low = lowest(all);
+  return [...out, plain(cellsText(all)), el('div', {className: 'cells', role: 'img', ariaLabel: cellsText(all)}, ...all.map(([n, v]) => {
+    const h = Math.max(1, Math.abs(v - mean) / reach * 50), bar = el('i', {title: `${n}: ${num(v, 3)} V`, className: n === low ? 'low' : ''}, el('s'));
+    bar.firstChild.style.cssText = `height:${h}%;${v >= mean ? 'bottom' : 'top'}:50%`;
+    return bar;
+  })), line(T('cells_axis', num(mean, 3), Math.round(reach * 1000))), line(T('cells_note')), ask];
+}
+const lowest = all => all.reduce((a, b) => b[1] < a[1] ? b : a)[0];
+/** Media, e quanti volt arriva a mostrare il disegno: almeno 20 mV, se no il rumore sembra un guasto. */
+const spread = all => { const mean = all.reduce((n, x) => n + x[1], 0) / all.length; return {mean, reach: Math.max(0.02, ...all.map(x => Math.abs(x[1] - mean)))}; };
+const cellsText = all => { const a = all.reduce((x, y) => y[1] < x[1] ? y : x), b = all.reduce((x, y) => y[1] > x[1] ? y : x); return T('cells_summary', all.length, num(a[1], 3), a[0], num(b[1], 3), b[0], Math.round((b[1] - a[1]) * 1000)); };
+
+/** Il controllo rapido: si rilegge tutto, poi una riga per ogni cosa, le peggiori per prime. */
+let checking = false, checked = null;
+function quick(d, on) {
+  const out = [el('h2', {textContent: T('qc_title')})];
+  if (!on) checking = false;
+  if (checking && !state.reading && !state.diagReading && d.pending) { checking = false; checked = quickCheck(state); }
+  if (checking) return [...out, plain(T('qc_running'), 'off')];
+  if (!checked) out.push(line(T('qc_hint')));
+  else out.push(el('h3', {textContent: T(VERDICT[checked[0]?.level || 0]), className: LEVELS[checked[0]?.level || 0]}), ...checked.map(f => plain(quickText(f), f.level ? LEVELS[f.level] : '')), line(T('qc_note')));
+  return [...out, on && el('div', {className: 'buttons'}, button(T(checked ? 'qc_again' : 'qc_start'), async () => { await api('ask', {what: ['codes', 'diagnosis']}); state.reading = state.diagReading = checking = true; show(); }))];
 }
 
 /** Tutte le centraline: quelle con guasti per prime. */

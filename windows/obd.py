@@ -19,13 +19,14 @@ ONE_BY_ONE = 600
 CHARGING_VOLTS = 13.2  # da qui in su l'alternatore carica: il motore gira
 PSA_STEP, PSA_PER_STEP = 2, 3
 FAULTS_EVERY, FAULTS_ALL = 30, 300
+MORE_STEP = 5  # cambio, gomme ed energia: una centralina per volta, cambiano piano
 EV_STEP = 1  # batteria delle elettriche: una centralina per volta
 HYBRID_PID = 0x9A  # tensione e corrente della batteria di trazione
 SCAN_MAX_KMH, SCAN_CHUNK = 5, 8
 BREATHE = 0.4
 EMPTY = {"status": "NOT_SET", "device": "", "adapter": "", "protocol": "", "supported": None, "values": {}, "mil": None, "dtcs": None,
          "reading": False, "failed": False, "clear": "NONE", "diag": None, "diagReading": False, "testsReading": False, "scan": None, "volts": None,
-         "odometer": None, "moving": False, "fuel": None, "alert": None}
+         "odometer": None, "cells": None, "moving": False, "fuel": None, "alert": None}
 
 
 class Log:
@@ -66,6 +67,7 @@ class Obd:
         self.changed, self.wake = threading.Condition(), threading.Event()
         self.key, self.name, self.port = "", "", None
         self.wants, self.psa_refused, self.one_by_one_failed = set(), "", ("", 0)
+        self.apart = ""  # adattatore che a piu' valori insieme non ha risposto: con lui uno per volta
         self.ev_refused = ""
         self.running = True
         self.worker = threading.Thread(target=self.loop, daemon=True)
@@ -86,7 +88,7 @@ class Obd:
             if "clear" in what:
                 self.publish(clear="FAILED")
             return
-        flags = {"codes": {"reading": True, "failed": False}, "diagnosis": {"diagReading": True}, "tests": {"testsReading": True}, "clear": {"clear": "RUNNING"}, "scan": {"scan": {"total": 0, "done": 0, "found": [], "running": True}}}
+        flags = {"codes": {"reading": True, "failed": False}, "diagnosis": {"diagReading": True}, "tests": {"testsReading": True}, "clear": {"clear": "RUNNING"}, "cells": {"cells": {"running": True, "volts": {}}}, "scan": {"scan": {"total": 0, "done": 0, "found": [], "running": True}}}
         self.publish(**{k: v for w in what for k, v in flags[w].items()})
         self.wants |= set(what)
         self.poke()
@@ -204,6 +206,7 @@ class Obd:
             self.log(f"protocolli provati uno per uno: {e.protocol if have else 'nessuno risponde'}")
             if not have:
                 self.one_by_one_failed = key, time.monotonic()
+        e.together &= key != self.apart
         ev_named = self.ev_named(key)
         sure = elm.TABLES.surely(self.car.make(), self.car.model())
         if not have and silence and not sure:
@@ -256,6 +259,14 @@ class Obd:
         shown = [p for p in PIDS if p["id"] in ev and p not in mine]
         # Quello che serve al consumo si legge a ogni giro, come le lancette.
         fast = {*elm.FAST, *[i for i in ("FUEL_RATE", "FUEL_MASS", "MAF") if BY_ID[i]["pid"] in have][:1]}
+        # Cambio, gomme ed energia si cercano a collegamento fatto, una centralina per giro: i valori soliti non aspettano.
+        make, model = self.car.make(), self.car.model()
+        todo, extra, more_at = {}, [], 0
+        for r in elm.TABLES.others(make, model) if key != self.ev_refused else []:
+            todo.setdefault(r.address, []).append(r)
+        todo = list(todo.items())
+        if key == "sim":
+            self.port.more = [r for _, some in todo for r in some]
         at = 0
         self.wants, gate = {"codes"}, avvisi.Gate()
         self.fresh("CONNECTED", fuel=self.fuel, adapter=e.version, protocol=e.protocol, supported=[p["id"] for p in mine + psa + shown], values=values, volts=rest, odometer=km)
@@ -273,6 +284,8 @@ class Obd:
                 self.read_codes(e, key, have)
             if self.wants & {"diagnosis", "tests"}:
                 self.read_diagnosis(e, have)
+            if "cells" in self.wants:
+                self.read_cells(e, key, make)
             if "scan" in self.wants:
                 self.scan(e, key, have)
             if now >= faults_at:
@@ -288,12 +301,18 @@ class Obd:
             read = []
             often = fast | set(self.limits())  # un avviso non puo' aspettare il giro lento
             first, slow_ones = [p for p in mine if p["id"] in often], [p for p in mine if p["id"] not in often]
-            for p in first + [slow_ones[(at + i) % len(slow_ones)] for i in range(min(SLOW_PER_ROUND, len(slow_ones)))]:
-                v = e.read(p)
+            some = e.some(first, slow_ones, at, SLOW_PER_ROUND)
+            try:
+                got = e.read_all(first + some)
+            except OSError:
+                if e.bad and not e.good:
+                    self.apart = key
+                raise
+            for p, v in got:
                 self.put(values, p, v)
                 if v is not None:
                     read.append((time.time(), p["pid"], v))
-            at += SLOW_PER_ROUND
+            at += len(some)
             if psa and now >= psa_at:
                 psa_at = now + PSA_STEP
                 some = [psa[(psa_turn + i) % len(psa)] for i in range(min(PSA_PER_STEP, len(psa)))]
@@ -310,6 +329,33 @@ class Obd:
                         read.append((time.time(), BY_ID[f]["pid"], got[f]))
                 centraline.derive(values)
                 read += [(time.time(), BY_ID[i]["pid"], values[i]) for i in ("EV_POWER", "EV_CELL_DELTA") if i in values]
+            if todo:
+                address, some = todo.pop(0)
+                seen = {f.id for r in extra for f in r.fields} | {i for i in ev}
+                some = [r._replace(fields=[f for f in r.fields if f.id not in seen]) for r in some]
+                got = {}
+
+                def find():
+                    for r in some:
+                        new = {i: v for i, v in e.ev(r).items() if i not in got} if r.fields else {}
+                        if new:
+                            got.update(new)
+                            extra.append(r._replace(fields=[f for f in r.fields if f.id in new]))
+                self.alone(key, lambda: e.at(address, find))
+                if got:
+                    values |= got
+                    self.log("altri valori: " + " ".join(got))
+                    ids = {*self.state["supported"], *got}
+                    self.publish(supported=[p["id"] for p in PIDS if p["id"] in ids])
+            elif extra and now >= more_at:
+                more_at = now + MORE_STEP
+                some = [r for r in extra if r.address == extra[0].address]
+                extra = [r for r in extra if r not in some] + some
+                got, _ = self.read_ev(e, key, some, False)
+                for i in {f.id for r in some for f in r.fields}:
+                    self.put(values, BY_ID[i], got.get(i))
+                    if i in got:
+                        read.append((time.time(), BY_ID[i]["pid"], got[i]))
             volts = e.adapter_volts() if slow and "VOLTAGE" not in values else self.state["volts"]
             self.publish(values=values, volts=volts, moving=self.moving(values))
             if self.recorder:
@@ -399,6 +445,19 @@ class Obd:
         out = {i: v for i, (v, _) in found.items()}
         centraline.derive(out)
         return out, km, reads
+
+    def read_cells(self, e, key, make):
+        """Le celle della batteria una per una, dalla prima centralina che le da'."""
+        self.publish(cells={"running": True, "volts": {}})
+        found = {}
+        for some in elm.TABLES.cells_of(make) if key != self.ev_refused else []:
+            found = self.alone(key, lambda: e.cells(some, lambda: self.running and key == self.key))
+            if len(found) >= 8:
+                break
+        self.wants.discard("cells")
+        found = found if len(found) >= 8 else {}
+        self.log(f"celle: {len(found)}" + (f", da {min(found.values()):.3f} a {max(found.values()):.3f} V" if found else ""))
+        self.publish(cells={"running": False, "volts": found, "at": time.time()})
 
     def scan(self, e, key, have):
         """Diagnosi di tutte le centraline, a gruppi: in mezzo si legge la velocita', e se l'auto si muove ci si ferma."""

@@ -40,6 +40,7 @@ def chunk(s, n):
 
 class Simulator:
     def __init__(self, scenario="FAULTS", psa=False, parked=False, slow=True, ev=None):
+        self.more = []  # letture di cambio, gomme ed energia a cui risponde
         self.ev = ev  # auto elettrica (centraline.Car) di cui fa anche la batteria di trazione
         self.scenario, self.psa, self.parked, self.slow = scenario, psa, parked, slow
         self.bus = scenario in ("KLINE", "ISO")
@@ -150,6 +151,9 @@ class Simulator:
             pid = int(c[2:], 16)
             data = self.mode01(pid)
             return [(0, f"41{pid:02X}{data}")] if data else []
+        if c[:2] == "01" and len(c) in range(6, 15, 2) and not self.bus:  # piu' valori insieme, solo su CAN
+            some = [(x, d) for x in chunk(c[2:], 2) if (d := self.mode01(int(x, 16)))]
+            return [(0, "41" + "".join(x + d for x, d in some))] if some else []
         return None
 
     def stored(self):
@@ -215,9 +219,13 @@ class Simulator:
     def unit(self, c):
         """Le centraline finte: motore, cambio, ABS, quadro e un climatizzatore che non dice i guasti; piu' la batteria di [ev]."""
         read = self.ev and next((r for r in self.ev.reads if r.cmd == c and r.address.tx.endswith(self.target)), None)
+        some = [x for x in TABLES.cells if x.cmd == c and x.address.tx.endswith(self.target)] if self.ev else []
+        more = [f for r in self.more if r.cmd == c and r.address.tx.endswith(self.target) for f in r.fields]
+        if more:
+            read = centraline.Read(None, c, more + (read.fields if read else []))
         name = {"7E0": "SIM-ENGINE-01", "7E1": "SIM-GEARBOX-02", "760": "SIM-ABS-03", "720": "SIM-CLUSTER-04", "733": "SIM-CLIMATE-05"}.get(self.target)
-        if read:
-            return [(0, f"{int(c[:2], 16) + 64:02X}{c[2:]}{self.battery(read)}")]
+        if read or some:
+            return [(0, f"{int(c[:2], 16) + 64:02X}{c[2:]}{self.battery(read, some)}")]
         if not name:
             return [(0, "5902FF")] if c == centraline.FAULTS and self.target == "D01635" and self.ev else []
         if c == centraline.FAULTS:
@@ -226,13 +234,20 @@ class Simulator:
         text = {"22F187": name, "22F189": f"V0{name[-1]}.10"}.get(c)
         return [(0, f"62{c[2:]}{text.encode().hex().upper()}" if text else "7F2231")]
 
-    def battery(self, read):
+    def battery(self, read, cells=()):
         """I valori messi nei bit che dice la tabella."""
         t, speed = time.monotonic() - self.start, int(self.mode01(0x0D), 16)
         now = {"ODOMETER": 23456, "SPEED": speed, "EV_SOC": 68 - t / 120, "EV_SOH": 96, "EV_VOLTAGE": 372 - speed * 0.1, "EV_RANGE": 291 - t / 60,
-               "EV_CURRENT": 1.5 + speed * 0.7 + (18 * math.sin(t / 4) if speed else 0), "EV_TEMP": 25, "EV_TEMP_MAX": 27, "EV_TEMP_MIN": 24, "EV_CELL_MAX": 3.84, "EV_CELL_MIN": 3.82}
-        size, whole = (max(f.bit + f.length for f in read.fields) + 7) // 8, 0
-        for f in {f.id: f for f in reversed(read.fields)}.values():  # di piu' formati dello stesso valore, il primo
+               "EV_CURRENT": 1.5 + speed * 0.7 + (18 * math.sin(t / 4) if speed else 0), "EV_TEMP": 25, "EV_TEMP_MAX": 27, "EV_TEMP_MIN": 24, "EV_CELL_MAX": 3.84, "EV_CELL_MIN": 3.82,
+               "GEAR_OIL": min(84, 25 + t * 0.4), "TYRE_FL": 2.4, "TYRE_FR": 2.4, "TYRE_RL": 2.3, "TYRE_RR": 1.9, "EV_ENERGY_IN": 5120, "EV_ENERGY_OUT": 4890, "EV_CHARGING": 0}
+        fields = read.fields if read else []
+        ends = [f.bit + f.length for f in fields] + [x.bit + x.step * (x.count - 1) + x.length for x in cells]
+        size, whole = (max(ends) + 7) // 8, 0
+        for x in cells:
+            for i in range(x.count):  # vicine fra loro, tranne la 37
+                n = round(((3.71 if x.first + i == 37 else 3.82 + (x.first + i) % 7 * 0.002) - x.add) / x.scale)
+                whole |= n << size * 8 - x.bit - x.step * i - x.length
+        for f in {f.id: f for f in reversed(fields)}.values():  # di piu' formati dello stesso valore, il primo
             n = round((now[f.id] - f.add) / f.scale) & (1 << f.length) - 1
             if f.little:
                 n = int.from_bytes(n.to_bytes(f.length // 8, "little"), "big")

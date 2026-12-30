@@ -21,7 +21,7 @@ STANDARD = [p for p in PIDS if not p["did"]]
 EV_DID = 0x10000  # non e' un DID: valori della batteria di trazione, che si leggono con le tabelle di centraline.py
 PSA_PIDS = [p for p in PIDS if 0 < p["did"] < EV_DID]
 EV_PIDS = [p for p in PIDS if p["did"] == EV_DID]
-TABLES = centraline.Tables(COMMON["units"], COMMON["ev"], PIDS)
+TABLES = centraline.Tables(COMMON["units"], COMMON["ev"], COMMON["extra"], PIDS)
 FAST = ("SPEED", "RPM", "LOAD", "THROTTLE", "MAP")
 FREEZE = {p["pid"] & 0xFF: p for p in STANDARD}
 # PID con piu' valori in una risposta: il primo ha il numero del PID, gli altri lo stesso piu' 0x100, 0x200...
@@ -44,13 +44,22 @@ TERMINAL = {"ATRV", "ATDPN"}
 READS = re.compile(r"01[0-9A-F]{2}|02[0-9A-F]{2}00|06[0-9A-F]{2}|03|07|0A|0902")
 
 
+# Byte di risposta dei valori che si possono chiedere insieme (SAE J1979). Quelli di cui la lunghezza cambia da un'auto all'altra non ci sono.
+SIZE = {**dict.fromkeys([*range(0x04, 0x0C), 0x0D, 0x0E, 0x0F, 0x11, *range(0x2C, 0x31), 0x33, *range(0x45, 0x4D), 0x52, 0x5A, 0x5B, 0x5C, 0x61, 0x62, 0x84, 0x8D, 0x8E], 1),
+        **dict.fromkeys([0x0C, 0x10, *range(0x14, 0x1C), 0x1F, 0x21, 0x22, 0x23, 0x31, 0x32, *range(0x3C, 0x40), 0x42, 0x43, 0x44, 0x4D, 0x4E, 0x53, 0x54, 0x59, 0x5D, 0x5E, 0x63, 0x9E, 0xA2], 2),
+        **dict.fromkeys([*range(0x24, 0x2C), *range(0x34, 0x3C), 0x9D], 4)}
+GROUP = re.compile("01([0-9A-F]{2}){2,6}")
+TOGETHER = 6  # quanti ne ammette la norma in una richiesta
+
+
 def bare(cmd):
     return cmd.replace(" ", "").upper()
 
 
 def allowed(cmd):
     c = bare(cmd)
-    return c in AT or c in PSA_REQUESTS or READS.fullmatch(c) is not None
+    return c in AT or c in PSA_REQUESTS or READS.fullmatch(c) is not None or \
+        GROUP.fullmatch(c) is not None and all(b in SIZE for b in hex_bytes(c[2:]))
 
 
 def allowed_at(cmd):
@@ -122,6 +131,19 @@ def scales(limits, air):
     if air and air[0]:
         out["MAF"] = air[0] * 1000 / 65535
     return out
+
+
+def split(text, asked):
+    """{richiesta: byte} da "410D32 0C0BE0...", la risposta a piu' valori insieme; None se non torna tutto fino all'ultimo byte."""
+    b, out = hex_bytes(text), {}
+    i = 1
+    while i < len(b):
+        n = SIZE[b[i]] if b[i] in asked and b[i] not in out else 0
+        if not n or i + 1 + n > len(b):
+            return None
+        out[b[i]] = b[i + 1:i + 1 + n]
+        i += 1 + n
+    return out if b[:1] == [0x41] and len(out) > 1 else None
 
 
 def credible(p, v):
@@ -385,6 +407,8 @@ class Elm:
         self.protocol_unknown = False  # senza sapere se e' CAN i codici non si leggono: a indovinare se ne inventano
         self.target = None  # le richieste vanno (o forse vanno) solo a questa centralina
         self.shared = -1, [], set()
+        self.together = False  # piu' valori in una richiesta: solo su CAN, finche' auto e adattatore rispondono bene
+        self.single, self.good, self.bad = set(), 0, 0  # valori che da' una centralina sola; richieste insieme riuscite e no
         self.scales, self.rank = {}, {}  # massimi dichiarati dall'auto; quanti valori ha ogni centralina
 
     @property
@@ -424,6 +448,7 @@ class Elm:
     def supported(self):
         """PID che l'auto dice di avere. La prima richiesta fa partire la ricerca del protocollo; vuoto se l'auto non risponde."""
         out, empty = set(), False
+        self.single = set()
         for base in range(0, 0xC0, 0x20):
             if base and base not in out:
                 break
@@ -433,8 +458,11 @@ class Elm:
             for b in data:
                 empty |= not base and len(b) >= 4
                 out |= bitmap(base, b)
+            maps = sorted((bitmap(base, b) for b in data), key=len)
+            self.single |= maps[-1].difference(*maps[:-1])
         if out or empty:
             self.protocol = self._find_protocol()
+        self.together = self.is_can
         if empty and not out:  # certe auto rispondono con l'elenco vuoto ma i valori li danno: si provano i soliti
             out = {p for p in USUAL if any(self.mode01(p, 2))}
         first = lambda pid: next((b for b in self.mode01(pid, 2) if any(b)), []) if pid in out else []
@@ -470,6 +498,52 @@ class Elm:
             self.shared = request, self._best(p, self.mode01(request, 2)), set()
         self.shared[2].add(p["pid"])
         v = next((v for b in self.shared[1] if (v := value(p, b)) is not None), None)
+        return self._scaled(p, v)
+
+    def _easy_one(self, p):
+        r = p["pid"] & 0xFF
+        return self.together and r in self.single and r in SIZE
+
+    def cost(self, pids):
+        """Quante richieste servono per leggerli."""
+        easy = {p["pid"] & 0xFF for p in pids if self._easy_one(p)}
+        return -(-len(easy) // TOGETHER) + len({p["pid"] & 0xFF for p in pids if not self._easy_one(p)})
+
+    def some(self, first, slow, at, extra):
+        """I valori lenti di questo giro, da [at] in poi: insieme ne entrano molti di piu' nello stesso tempo."""
+        out, limit = [], self.cost(first) + (extra - 1 if self.together else extra)
+        for i in range(len(slow)):
+            if self.cost(first + out + [slow[(at + i) % len(slow)]]) > limit:
+                break
+            out.append(slow[(at + i) % len(slow)])
+        return out
+
+    def read_all(self, pids):
+        """[(valore, numero o None)], con meno richieste che si puo'."""
+        requests, got = list(dict.fromkeys(p["pid"] & 0xFF for p in pids if self._easy_one(p))), {}
+        for i in range(0, len(requests), TOGETHER):
+            some = requests[i:i + TOGETHER]
+            if len(some) > 1 and self.together:
+                got |= self._group(some)
+        return [(p, self._scaled(p, value(p, got[r])) if (r := p["pid"] & 0xFF) in got else self.read(p)) for p in pids]
+
+    def _group(self, some):
+        try:
+            lines = [l for l in self.send("01" + "".join(f"{r:02X}" for r in some), 2) if not l.startswith("NODATA")]
+        except OSError:
+            self.bad += 1
+            raise
+        whole = self.joined(lines) if len(lines) > 1 and all(len(l) == 3 or l[1:2] == ":" for l in lines) else lines
+        out = split(whole[0], some) if len(whole) == 1 and HEX.fullmatch(whole[0]) else None
+        if out is None:
+            self.bad += 1
+            self.together = self.bad <= 2 + self.good // 20
+            return {}
+        self.good += 1
+        self.single -= set(some) - set(out)  # chi manca si chiede da solo
+        return out
+
+    def _scaled(self, p, v):
         return None if v is None else v * self.scales.get(p["id"], 1)
 
     def _best(self, p, data):
@@ -840,6 +914,26 @@ class Elm:
             if f.id not in out and (v := TABLES.decode(f, data)) is not None:
                 out[f.id] = v
         return out
+
+    def cells(self, some, go=lambda: True):
+        """{numero: volt} delle celle di una centralina."""
+        def block():
+            out = {}
+            for cmd in dict.fromkeys(c.cmd for c in some):
+                if not go():
+                    break
+                mine = [c for c in some if c.cmd == cmd]
+                echo = [int(cmd[:2], 16) + 0x40] + hex_bytes(cmd[2:])
+                data = next((m.bytes[len(echo):] for m in self.ask(cmd).messages if m.bytes[:len(echo)] == echo), None)
+                if data is None and not out and mine[0].first > 3:
+                    break  # le prime non ci sono: non e' quest'auto
+                for c in mine if data is not None else []:
+                    for i in range(c.count):
+                        f = centraline.Field("EV_CELL_MAX", c.bit + i * c.step, c.length, c.scale, c.add, False, False)
+                        if (v := TABLES.decode(f, data)) is not None:
+                            out[c.first + i] = v
+            return out
+        return self.at(some[0].address, block) or {}
 
     # ---- basso livello ----
 

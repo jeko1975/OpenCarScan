@@ -26,8 +26,10 @@ enum class Fuel(val key: String, val afr: Double, val density: Double, private v
 
 /** I conti sul viaggio: strada, tempi, consumo. Gli stessi di windows/registra.py. */
 object TripCalc {
-    /** [litres] null se l'auto non da' di che calcolarlo; tempi in secondi; [to100] = secondi ed errore. */
-    class Trip(val km: Double, val moving: Double, val still: Double, val max: Double, val litres: Double?, val to100: Pair<Double, Double>?) {
+    /** [energy] in kWh, null senza batteria di trazione; [litres] null se l'auto non da' di che calcolarlo; tempi in secondi; [to100] = secondi ed errore. */
+    class Trip(val km: Double, val moving: Double, val still: Double, val max: Double, val litres: Double?, val to100: Pair<Double, Double>?, val energy: Double? = null) {
+        /** kWh per 100 km. */
+        val energyPer100: Double? get() = if (energy != null && km >= 0.5) energy / km * 100 else null
         val average: Double get() = if (moving > 0) km / moving * 3600 else 0.0
         /** Litri per 100 km; null su tratti troppo corti per dire qualcosa. */
         val per100: Double? get() = if (litres != null && km >= 0.5) litres / km * 100 else null
@@ -65,7 +67,15 @@ object TripCalc {
             km += mean * dt / 3600
             if (mean > 1) moving += dt else still += dt
         }
-        return Trip(km, moving, still, top, litres(r, fuel ?: Fuel.of(r.fuel), cc, ::broken), to100(s, r.gaps))
+        // Elettriche e ibride: uscita dalla batteria meno rientrata. Il segno cambia da un'auto all'altra, il totale di un viaggio no.
+        val p = r.series[ObdPid.EV_POWER]
+        var energy: Double? = null
+        if (p != null && p.n > 1) {
+            var sum = 0.0
+            for (i in 1 until p.n) if (!broken(p.t[i - 1], p.t[i])) sum += (p.v[i] + p.v[i - 1]) / 2 * (p.t[i] - p.t[i - 1])
+            energy = kotlin.math.abs(sum) / 3_600_000
+        }
+        return Trip(km, moving, still, top, litres(r, fuel ?: Fuel.of(r.fuel), cc, ::broken), to100(s, r.gaps), energy)
     }
 
     private fun litres(r: Recording, fuel: Fuel?, cc: Double, broken: (Long, Long) -> Boolean): Double? {

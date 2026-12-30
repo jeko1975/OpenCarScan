@@ -20,9 +20,14 @@
     <string name="obd_dash_eighties_hint">Red scanner, moving bars and lit buttons</string>
     <string name="obd_dash_style_title">Dashboard style</string>
     <string name="obd_settings_title">Adapter and settings</string>
-    <string name="obd_settings_hint">Plug an ELM327 adapter into the car\'s OBD port and switch the ignition on. OpenCarScan only reads; it writes just once, when you ask it to clear the codes. The adapter stays connected while the app is open on the phone or on Android Auto.</string>
+    <string name="obd_settings_hint">Plug an ELM327 adapter into the car\'s OBD port and switch the ignition on. OpenCarScan only reads; it writes just once, when you ask it to clear the codes. The adapter stays connected while the app is open.</string>
     <string name="obd_wifi_limits">Wi-Fi adapters: the phone must join the adapter\'s network, which usually has no internet; only OpenCarScan uses it, the rest stays on mobile data. Wireless Android Auto uses Wi-Fi too, and a phone usually stays on one network at a time: with a Wi-Fi adapter use Android Auto over the cable. Tried only with a simulated adapter.</string>
     <string name="obd_wifi_help_ok">Everything works.</string>
     <string name="obd_car_hint">Make and model give a meaning to the maker\'s own codes, which change from make to make, and are added when you search for a code online. If you don\'t choose them, those read from the vehicle identification number are used; the number stays on the phone.</string>
     <string name="obd_pid_catalyst">Catalyst temperature</string>
+    <string name="terms_title">Use at your own risk</string>
+    <string name="terms_text">OpenCarScan is a free hobby project, provided as is. Values and codes can be wrong or missing, and it has been tried on very few real cars: it does not replace a mechanic.\n\nTo the extent permitted by law, the authors are not liable for damage to the car, to people or to property.\n\nIf warning lights, noises or odd behaviour appear, unplug the adapter at once. Don\'t leave it plugged in with the car parked.\n\nClearing the codes does not repair the fault and erases data a mechanic may need.\n\nNever operate the app while driving.</string>
+    <string name="terms_yes">I accept</string>
+    <string name="terms_no">Exit</string>
+    <string name="terms_privacy">Privacy policy</string>
 </resources>

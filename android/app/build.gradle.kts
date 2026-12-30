@@ -11,8 +11,8 @@ android {
         applicationId = "dev.opencarscan"
         minSdk = 26
         targetSdk = 36 // il minimo per il Play Store dal 31/08/2026
-        versionCode = 9
-        versionName = "0.5.1"
+        versionCode = 10 // quello della versione «store»; le altre hanno 1000 in piu' (in fondo)
+        versionName = "0.5.2"
     }
 
     buildFeatures { buildConfig = true }
@@ -29,8 +29,16 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: toglie il codice non usato e mette nel pacchetto il file che il Play Store usa per leggere gli errori.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystore != null) signingConfig = signingConfigs.getByName("release")
+        }
+        // Per il test chiuso e la pubblicazione sul Play Store: senza la parte per Android Auto (src/store/AndroidManifest.xml), perche' Google
+        // non ha una categoria per le app OBD. La versione «release», completa, va nel test interno, che non passa quell'esame.
+        create("store") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
         }
     }
 
@@ -40,6 +48,11 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.isReturnDefaultValues = true }
+}
+
+// Chi sta nel test interno riceve dal Play Store il numero piu' alto fra i canali: cosi' tiene sempre quella con Android Auto.
+androidComponents {
+    onVariants { v -> if (v.buildType != "store") v.outputs.forEach { it.versionCode.set(it.versionCode.get() + 1000) } }
 }
 
 dependencies {

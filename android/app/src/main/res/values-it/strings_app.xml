@@ -20,9 +20,14 @@
     <string name="obd_dash_eighties_hint">Scanner rosso, barre in movimento e tasti luminosi</string>
     <string name="obd_dash_style_title">Stile del cruscotto</string>
     <string name="obd_settings_title">Adattatore e impostazioni</string>
-    <string name="obd_settings_hint">Inserisci un adattatore ELM327 nella presa OBD dell\'auto e accendi il quadro. OpenCarScan legge soltanto; scrive in un solo caso, quando chiedi di cancellare i codici. L\'adattatore resta collegato mentre l\'app è aperta sul telefono o su Android Auto.</string>
+    <string name="obd_settings_hint">Inserisci un adattatore ELM327 nella presa OBD dell\'auto e accendi il quadro. OpenCarScan legge soltanto; scrive in un solo caso, quando chiedi di cancellare i codici. L\'adattatore resta collegato mentre l\'app è aperta.</string>
     <string name="obd_wifi_limits">Adattatori Wi-Fi: il telefono deve collegarsi alla rete dell\'adattatore, di solito senza Internet; la usa solo OpenCarScan, il resto continua coi dati mobili. Anche Android Auto senza fili usa il Wi-Fi, e di solito un telefono sta su una rete sola: con un adattatore Wi-Fi usa Android Auto col cavo. Provato solo con un adattatore finto.</string>
     <string name="obd_wifi_help_ok">Funziona tutto.</string>
     <string name="obd_car_hint">Marca e modello danno un senso ai codici del costruttore, che cambiano da marca a marca, e si aggiungono quando cerchi un codice in rete. Se non li scegli si usano quelli letti dal telaio, che resta sul telefono.</string>
     <string name="obd_pid_catalyst">Temperatura catalizzatore</string>
+    <string name="terms_title">Si usa a proprio rischio</string>
+    <string name="terms_text">OpenCarScan è un progetto amatoriale gratuito, fornito così com\'è. Valori e codici possono essere sbagliati o mancare, ed è stata provata su pochissime auto vere: non sostituisce un meccanico.\n\nNei limiti di legge, gli autori non rispondono di danni all\'auto, a persone o a cose.\n\nSe compaiono spie, rumori o comportamenti strani, stacca subito l\'adattatore. Non lasciarlo inserito ad auto parcheggiata.\n\nCancellare i codici non ripara il guasto e toglie dati che possono servire al meccanico.\n\nNon usare mai l\'app mentre guidi.</string>
+    <string name="terms_yes">Accetto</string>
+    <string name="terms_no">Esci</string>
+    <string name="terms_privacy">Informativa sulla privacy</string>
 </resources>

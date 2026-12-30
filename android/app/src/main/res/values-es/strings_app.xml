@@ -20,9 +20,14 @@
     <string name="obd_dash_eighties_hint">Escáner rojo, barras en movimiento y botones luminosos</string>
     <string name="obd_dash_style_title">Estilo del cuadro</string>
     <string name="obd_settings_title">Adaptador y ajustes</string>
-    <string name="obd_settings_hint">Conecta un adaptador ELM327 a la toma OBD del coche y da el contacto. OpenCarScan solo lee; escribe en un único caso, cuando pides borrar los códigos. El adaptador sigue conectado mientras la app está abierta en el móvil o en Android Auto.</string>
+    <string name="obd_settings_hint">Conecta un adaptador ELM327 a la toma OBD del coche y da el contacto. OpenCarScan solo lee; escribe en un único caso, cuando pides borrar los códigos. El adaptador sigue conectado mientras la app está abierta.</string>
     <string name="obd_wifi_limits">Adaptadores Wi-Fi: el móvil debe conectarse a la red del adaptador, normalmente sin Internet; solo la usa OpenCarScan, el resto sigue con los datos móviles. Android Auto inalámbrico también usa el Wi-Fi, y un móvil suele estar en una sola red: con un adaptador Wi-Fi usa Android Auto por cable. Probado solo con un adaptador simulado.</string>
     <string name="obd_wifi_help_ok">Todo funciona.</string>
     <string name="obd_car_hint">La marca y el modelo dan sentido a los códigos del fabricante, que cambian de una marca a otra, y se añaden al buscar un código en internet. Si no los eliges se usan los leídos del bastidor, que no sale del móvil.</string>
     <string name="obd_pid_catalyst">Temperatura del catalizador</string>
+    <string name="terms_title">Se usa bajo tu responsabilidad</string>
+    <string name="terms_text">OpenCarScan es un proyecto de aficionados gratuito, que se ofrece tal cual. Los valores y los códigos pueden ser erróneos o faltar, y se ha probado en muy pocos coches reales: no sustituye a un mecánico.\n\nEn la medida que permite la ley, los autores no responden de daños al coche, a personas o a bienes.\n\nSi aparecen testigos, ruidos o comportamientos extraños, desconecta enseguida el adaptador. No lo dejes puesto con el coche aparcado.\n\nBorrar los códigos no repara la avería y elimina datos que el mecánico puede necesitar.\n\nNo uses nunca la app mientras conduces.</string>
+    <string name="terms_yes">Acepto</string>
+    <string name="terms_no">Salir</string>
+    <string name="terms_privacy">Política de privacidad</string>
 </resources>

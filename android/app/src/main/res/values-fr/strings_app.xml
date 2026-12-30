@@ -20,9 +20,14 @@
     <string name="obd_dash_eighties_hint">Scanner rouge, barres animées et boutons lumineux</string>
     <string name="obd_dash_style_title">Style du tableau de bord</string>
     <string name="obd_settings_title">Adaptateur et réglages</string>
-    <string name="obd_settings_hint">Branchez un adaptateur ELM327 sur la prise OBD de la voiture et mettez le contact. OpenCarScan ne fait que lire ; il n\'écrit que lorsque vous demandez d\'effacer les codes. L\'adaptateur reste connecté tant que l\'application est ouverte sur le téléphone ou sur Android Auto.</string>
+    <string name="obd_settings_hint">Branchez un adaptateur ELM327 sur la prise OBD de la voiture et mettez le contact. OpenCarScan ne fait que lire ; il n\'écrit que lorsque vous demandez d\'effacer les codes. L\'adaptateur reste connecté tant que l\'application est ouverte.</string>
     <string name="obd_wifi_limits">Adaptateurs Wi-Fi : le téléphone doit rejoindre le réseau de l\'adaptateur, généralement sans Internet ; seul OpenCarScan l\'utilise, le reste garde les données mobiles. Android Auto sans fil utilise aussi le Wi-Fi, et un téléphone reste en général sur un seul réseau : avec un adaptateur Wi-Fi, utilisez Android Auto par câble. Essayé uniquement avec un adaptateur simulé.</string>
     <string name="obd_wifi_help_ok">Tout fonctionne.</string>
     <string name="obd_car_hint">La marque et le modèle donnent un sens aux codes du constructeur, qui changent d\'une marque à l\'autre, et s\'ajoutent à la recherche d\'un code en ligne. Si vous ne les choisissez pas, ceux du numéro de série sont utilisés ; ce numéro reste sur le téléphone.</string>
     <string name="obd_pid_catalyst">Température du catalyseur</string>
+    <string name="terms_title">Utilisation à vos risques</string>
+    <string name="terms_text">OpenCarScan est un projet amateur gratuit, fourni tel quel. Les valeurs et les codes peuvent être faux ou manquer, et l\'app a été essayée sur très peu de vraies voitures : elle ne remplace pas un mécanicien.\n\nDans les limites de la loi, les auteurs ne répondent pas des dommages à la voiture, aux personnes ou aux biens.\n\nSi des voyants, des bruits ou un comportement étrange apparaissent, débranchez aussitôt l\'adaptateur. Ne le laissez pas branché voiture garée.\n\nEffacer les codes ne répare pas la panne et supprime des données utiles au mécanicien.\n\nN\'utilisez jamais l\'app en conduisant.</string>
+    <string name="terms_yes">J\'accepte</string>
+    <string name="terms_no">Quitter</string>
+    <string name="terms_privacy">Politique de confidentialité</string>
 </resources>

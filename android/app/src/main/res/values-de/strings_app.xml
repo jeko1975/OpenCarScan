@@ -20,9 +20,14 @@
     <string name="obd_dash_eighties_hint">Roter Scanner, bewegte Balken und Leuchttasten</string>
     <string name="obd_dash_style_title">Stil des Cockpits</string>
     <string name="obd_settings_title">Adapter und Einstellungen</string>
-    <string name="obd_settings_hint">Stecke einen ELM327-Adapter in die OBD-Buchse und schalte die Zündung ein. OpenCarScan liest nur; geschrieben wird nur, wenn du das Löschen der Codes verlangst. Der Adapter bleibt verbunden, solange die App auf dem Handy oder in Android Auto offen ist.</string>
+    <string name="obd_settings_hint">Stecke einen ELM327-Adapter in die OBD-Buchse und schalte die Zündung ein. OpenCarScan liest nur; geschrieben wird nur, wenn du das Löschen der Codes verlangst. Der Adapter bleibt verbunden, solange die App offen ist.</string>
     <string name="obd_wifi_limits">WLAN-Adapter: Das Handy muss sich mit dem Netz des Adapters verbinden, das meist kein Internet hat; nur OpenCarScan nutzt es, alles andere bleibt bei mobilen Daten. Auch Android Auto ohne Kabel nutzt WLAN, und ein Handy ist meist nur in einem Netz: Mit einem WLAN-Adapter Android Auto per Kabel verwenden. Nur mit einem simulierten Adapter getestet.</string>
     <string name="obd_wifi_help_ok">Alles funktioniert.</string>
     <string name="obd_car_hint">Marke und Modell geben den herstellereigenen Codes einen Sinn, die je nach Marke verschieden sind, und werden bei der Online-Suche nach einem Code ergänzt. Ohne Auswahl gelten die Angaben aus der Fahrgestellnummer; sie bleibt auf dem Handy.</string>
     <string name="obd_pid_catalyst">Katalysatortemperatur</string>
+    <string name="terms_title">Nutzung auf eigene Gefahr</string>
+    <string name="terms_text">OpenCarScan ist ein kostenloses Hobbyprojekt und wird ohne Gewähr bereitgestellt. Werte und Codes können falsch sein oder fehlen, und die App wurde an sehr wenigen echten Autos getestet: Sie ersetzt keine Werkstatt.\n\nSoweit gesetzlich zulässig, haften die Autoren nicht für Schäden am Auto, an Personen oder Sachen.\n\nBei Warnleuchten, Geräuschen oder merkwürdigem Verhalten den Adapter sofort abziehen. Bei geparktem Auto nicht stecken lassen.\n\nDas Löschen der Codes behebt den Fehler nicht und entfernt Daten, die die Werkstatt brauchen kann.\n\nDie App nie während der Fahrt bedienen.</string>
+    <string name="terms_yes">Ich akzeptiere</string>
+    <string name="terms_no">Beenden</string>
+    <string name="terms_privacy">Datenschutzerklärung</string>
 </resources>

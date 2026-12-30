@@ -126,7 +126,8 @@ class MainActivity : Activity() {
             if (r - l != or_ - ol || b - t != ob - ot) root.post { layoutPages() }
         }
         // La prima volta non c'e' niente da mostrare: si parte dalla scelta dell'adattatore.
-        if (savedInstanceState == null && ObdPrefs.source(this).kind == ObdSource.Kind.NONE) openSettings()
+        val first = savedInstanceState == null && ObdPrefs.source(this).kind == ObdSource.Kind.NONE
+        if (!Terms.accepted(this)) Terms.ask(this) { if (first) openSettings() } else if (first) openSettings()
     }
 
     override fun onNewIntent(i: Intent) {

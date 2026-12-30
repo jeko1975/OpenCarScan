@@ -101,6 +101,8 @@ class SettingsActivity : Activity() {
 
         val log = PhoneUi.section(this, getString(R.string.app_section_help))
         PhoneUi.row(log, R.drawable.ic_backup, PhoneUi.GREY, getString(R.string.obd_log_title), getString(R.string.obd_log_sub)) { shareLog() }
+        PhoneUi.row(log, R.drawable.ic_list, PhoneUi.GREY, getString(R.string.terms_title)) { Terms.show(this) }
+        PhoneUi.row(log, R.drawable.ic_link, PhoneUi.GREY, getString(R.string.terms_privacy)) { Terms.privacy(this) }
         PhoneUi.addSection(page, log)
         hint(getString(R.string.app_about, BuildConfig.VERSION_NAME))
         showStatus()

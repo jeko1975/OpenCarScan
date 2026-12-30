@@ -93,7 +93,7 @@ EXTRA = {
     },
 }
 # Testi che parlano del telefono o di Android Auto: qui non servono.
-UNUSED = ("app_more_on_phone", "obd_hint_", "obd_ble_location_off", "obd_ble_scan_permission", "obd_status_no_permission", "obd_log_message", "obd_log_sub", "rp_preview", "rp_no_app", "rp_share", "rp_print")
+UNUSED = ("terms_", "app_more_on_phone", "obd_hint_", "obd_ble_location_off", "obd_ble_scan_permission", "obd_status_no_permission", "obd_log_message", "obd_log_sub", "rp_preview", "rp_no_app", "rp_share", "rp_print")
 PHONE = re.compile(r"\b(?:(this) phone|(the) phone|(questo) telefono|(il) telefono|(ce) téléphone|(le) téléphone|(diesem) Telefon|das Telefon|(este) teléfono|(el) teléfono)\b")
 
 

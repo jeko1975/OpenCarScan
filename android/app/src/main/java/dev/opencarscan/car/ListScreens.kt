@@ -29,6 +29,7 @@ abstract class ObdListScreen(car: CarContext) : Screen(car), DefaultLifecycleObs
 
     private var at = 0L
     private var shown = ""
+    private val tag = "auto@${System.identityHashCode(this)}"
     private val update: () -> Unit = {
         val now = SystemClock.elapsedRealtime()
         val key = key(Obd.state)
@@ -41,12 +42,12 @@ abstract class ObdListScreen(car: CarContext) : Screen(car), DefaultLifecycleObs
 
     override fun onStart(owner: LifecycleOwner) {
         Obd.addListener(update)
-        Obd.acquire(javaClass.simpleName, all = true)
+        Obd.acquire(tag, all = true)
     }
 
     override fun onStop(owner: LifecycleOwner) {
         Obd.removeListener(update)
-        Obd.release(javaClass.simpleName)
+        Obd.release(tag)
     }
 
     protected val limit: Int by lazy {

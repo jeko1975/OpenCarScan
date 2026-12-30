@@ -53,7 +53,7 @@ object Ev {
         Cells(p[1].split(';'), CanAddress(p[3], p[4], p[5]), p[6], n[0], n[1], n[2], n[3], n[4], p[12].toDouble(), p[13].toDouble())
     }
 
-    private fun lines(file: String): List<String> = Ev::class.java.getResourceAsStream(file)!!.bufferedReader().readLines()
+    private fun lines(file: String): List<String> = Ev::class.java.getResourceAsStream("/dev/opencarscan/obd/$file")!!.bufferedReader().readLines()
 
     private fun tables(file: String): List<Car> = buildList {
         var names = emptyList<Pair<String, String>>()

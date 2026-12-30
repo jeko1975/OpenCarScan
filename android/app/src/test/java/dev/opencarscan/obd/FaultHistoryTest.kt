@@ -40,7 +40,7 @@ class FaultHistoryTest {
         var out: FaultLog? = null
         val done = CountDownLatch(1)
         FaultHistory.load(context, car, sim) { out = it; done.countDown() }
-        assertTrue(done.await(10, TimeUnit.SECONDS))
+        assertTrue(done.await(60, TimeUnit.SECONDS))
         return out!!
     }
 

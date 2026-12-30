@@ -56,7 +56,7 @@ object Ecus {
 
     class Slot(val address: CanAddress, val kind: String)
 
-    private val lines = Ecus::class.java.getResourceAsStream("moduli.txt")!!.bufferedReader().use { r -> r.readLines() }
+    private val lines = Ecus::class.java.getResourceAsStream("/dev/opencarscan/obd/moduli.txt")!!.bufferedReader().use { r -> r.readLines() }
         .filter { it.isNotBlank() && it[0] != '#' }.map { it.split('|') }
 
     private val ENGINE = (0x7E0..0x7E7).map { slot("%03X".format(it) + when (it) { 0x7E0 -> ":engine"; 0x7E1 -> ":transmission"; else -> "" }) }

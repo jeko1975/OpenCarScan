@@ -112,6 +112,8 @@ If you don't accept this, don't use the app. These terms add to sections 15 and 
 
 ## Privacy
 
+Full text: [privacy policy](PRIVACY.md).
+
 No statistics and no server of ours. The VIN stays on the device. Only the name of the make goes online, to the public US database
 [vPIC](https://vpic.nhtsa.dot.gov/) when you choose the model, and a web search for a code when you ask for one, which opens in the browser.
 

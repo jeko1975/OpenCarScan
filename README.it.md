@@ -112,6 +112,8 @@ Se non accetti, non usare l'app. Queste condizioni si aggiungono alle sezioni 15
 
 ## Riservatezza
 
+Testo completo: [informativa sulla privacy](PRIVACY.md).
+
 Nessuna statistica e nessun nostro server. Il telaio (VIN) resta sul dispositivo. In rete va solo il nome della marca, al database pubblico americano
 [vPIC](https://vpic.nhtsa.dot.gov/) quando scegli il modello, e la ricerca di un codice quando la chiedi tu, che si apre nel browser.
 

@@ -474,7 +474,7 @@ class DashSkins(private val s: Values) {
         }
 
         private val skins: Map<String, Skin> by lazy {
-            val o = JSONObject(ObdPid::class.java.getResourceAsStream("cruscotti.json")!!.bufferedReader().readText())
+            val o = JSONObject(ObdPid::class.java.getResourceAsStream("/dev/opencarscan/obd/cruscotti.json")!!.bufferedReader().readText())
             fun list(a: JSONArray) = List(a.length()) { El(a.getJSONObject(it)) }
             o.keys().asSequence().associateWith { id ->
                 val k = o.getJSONObject(id)

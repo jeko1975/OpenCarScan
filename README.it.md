@@ -63,7 +63,7 @@ Da Android 8. Si sceglie l'adattatore dall'ingranaggio; sull'auto si apre OpenCa
 L'icona del grafico apre gli strumenti; toccando un valore si vede il suo grafico. Le registrazioni restano sul dispositivo e sono lo stesso file su Android e Windows: *Passa a un altro dispositivo* dentro il viaggio, *Importa un viaggio* dall'altra parte.
 
 Android Auto nasconde le app che non vengono dal Play Store. Per vederla: impostazioni di Android Auto → dieci tocchi su *Versione* → ⋮ →
-*Impostazioni sviluppatore* → *Origini sconosciute*, poi accenderla in *Personalizza Avvio app*. Su certi telefoni non basta: `tools/installa.ps1` la installa dal PC dichiarando il Play Store come provenienza.
+*Impostazioni sviluppatore* → *Origini sconosciute*, poi accenderla in *Personalizza Avvio app*. Su certi telefoni non basta: `tools/installa.ps1` la installa dal PC dichiarando il Play Store come provenienza. In certe auto Android Auto la nasconde lo stesso, perché chiede al Play Store se l'app arriva davvero da lì (visto su un Pixel 7).
 
 Con un adattatore Wi-Fi il telefono sta sulla rete dell'adattatore: usa Android Auto col cavo.
 

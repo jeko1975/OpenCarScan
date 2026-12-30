@@ -63,7 +63,7 @@ Android 8 or later. Pick the adapter from the gear icon; in the car open OpenCar
 The chart icon opens the tools; tap a value to see its chart. Recordings stay on the device and are the same file on Android and Windows: *Send to another device* in a trip, *Import a trip* on the other side.
 
 Android Auto hides apps that do not come from the Play Store. To see it: Android Auto settings → tap *Version* ten times → ⋮ → *Developer
-settings* → *Unknown sources*, then enable it in *Customize launcher*. On some phones this is not enough: `tools/installa.ps1` installs it from the PC declaring the Play Store as its source.
+settings* → *Unknown sources*, then enable it in *Customize launcher*. On some phones this is not enough: `tools/installa.ps1` installs it from the PC declaring the Play Store as its source. In some cars Android Auto hides it even so, because it asks the Play Store whether the app really came from there (seen on a Pixel 7).
 
 With a Wi-Fi adapter the phone joins the adapter's own network: use Android Auto over the cable.
 

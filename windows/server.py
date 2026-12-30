@@ -18,7 +18,7 @@ from elm import BY_ID, COMMON, EV_DID, TABLES
 from garage import Garage, years
 from obd import Log, Obd
 from storico import History
-from registra import FUEL, Recorder, csv, litres_per_hour, read, trip
+from registra import CAR_FUEL, Recorder, csv, litres_per_hour, read, trip
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml"}
@@ -62,7 +62,7 @@ class App:
         psa = any(0 < p["did"] < EV_DID and p["id"] in (s["supported"] or []) for p in COMMON["pids"]) or s["device"] != "" and g.prefs["adapter"]["key"] != "sim" and g.psa()
         d = s["diag"] or {}
         codes = {c for part in ("stored", "maker", "pending", "permanent") for c, _ in (d.get(part) or {}).get("codes", [])} | set(s["dtcs"] or []) | {f["code"] for u in (s["scan"] or {}).get("found", []) for f in u["faults"]}
-        burning = litres_per_hour(s["values"], (car or {}).get("fuel") or s["fuel"], (car or {}).get("cc", 0)) if s["status"] == "CONNECTED" else None
+        burning = litres_per_hour(s["values"], CAR_FUEL.get((car or {}).get("fuel")) or s["fuel"], (car or {}).get("cc", 0)) if s["status"] == "CONNECTED" else None
         return s | {"psa": psa, "hasCells": bool(TABLES.cells_of(g.make())), "burning": burning, "names": {c: codici.describe(c, self.lang, psa, g.make()) for c in codes},
                     "psaCodes": [c for c in codes if psa and (c in codici.DTC["psa"] or c in codici.PSA)],
                     "car": car and car | {"makeShown": g.make(), "yearShown": g.year()}, "cars": [c | {"makeShown": g.make(c)} for c in g.prefs["cars"]],
@@ -113,7 +113,7 @@ class App:
         what = {k: str(q[k]).strip()[:60] for k in ("name", "make", "model") if k in q} | ({"year": int(q["year"] or 0)} if "year" in q else {})
         if "make" in what and what["make"] != (self.garage.current or {}).get("make", ""):
             what["model"] = ""  # marca nuova: il modello di prima non vale piu'
-        if q.get("fuel") in ("", *FUEL):
+        if q.get("fuel") in ("", *CAR_FUEL):
             what["fuel"] = q["fuel"]
         what |= {k: max(0, float(q[k] or 0)) for k in ("cc", "price", "km") if k in q} | ({"kmAt": time.time(), "kmRead": False} if "km" in q else {})
         if isinstance(q.get("upkeep"), list):

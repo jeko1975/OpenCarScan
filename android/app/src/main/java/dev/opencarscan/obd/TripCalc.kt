@@ -10,17 +10,27 @@ enum class Fuel(val key: String, val afr: Double, val density: Double, private v
     LPG("lpg", 15.5, 540.0, 5, 7, 12, 14),
     ETHANOL("ethanol", 9.0, 789.0, 3, 11, 18);
 
-    val label: Int get() = when (this) {
-        PETROL -> R.string.car_petrol
-        DIESEL -> R.string.car_diesel
-        LPG -> R.string.car_lpg
-        ETHANOL -> R.string.car_ethanol
-    }
-
     companion object {
-        fun of(key: String?): Fuel? = entries.firstOrNull { it.key == key }
+        /** Anche di una doppia alimentazione ([CarFuel]): quello che si conta in litri. */
+        fun of(key: String?): Fuel? = entries.firstOrNull { it.key == key } ?: CarFuel.entries.firstOrNull { it.key == key }?.fuel
         /** Dal codice che da' l'auto (PID 51). */
         fun of(code: Int?): Fuel? = entries.firstOrNull { code != null && code in it.sae }
+    }
+}
+
+/** Cosa si sceglie per l'auto: un carburante, elettrica o due insieme. [fuel] e' quello che si conta in litri; a gas il gas, che si usa quasi sempre. */
+enum class CarFuel(val key: String, val fuel: Fuel?, val label: Int) {
+    PETROL("petrol", Fuel.PETROL, R.string.car_petrol),
+    DIESEL("diesel", Fuel.DIESEL, R.string.car_diesel),
+    LPG("lpg", Fuel.LPG, R.string.car_lpg),
+    ETHANOL("ethanol", Fuel.ETHANOL, R.string.car_ethanol),
+    ELECTRIC("electric", null, R.string.car_electric),
+    PETROL_ELECTRIC("petrol+electric", Fuel.PETROL, R.string.car_petrol_electric),
+    DIESEL_ELECTRIC("diesel+electric", Fuel.DIESEL, R.string.car_diesel_electric),
+    PETROL_LPG("petrol+lpg", Fuel.LPG, R.string.car_petrol_lpg);
+
+    companion object {
+        fun of(key: String?): CarFuel? = entries.firstOrNull { it.key == key }
     }
 }
 

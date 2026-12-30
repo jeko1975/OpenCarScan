@@ -545,7 +545,7 @@ class Ports(unittest.TestCase):
 
 class Car:
     def __init__(self, make="", model=""):
-        self.make, self.model = lambda: make, lambda: model
+        self.make, self.model, self.fuel = lambda: make, lambda: model, lambda: ""
 
     def vin_read(self, vin, key):
         self.vin = vin

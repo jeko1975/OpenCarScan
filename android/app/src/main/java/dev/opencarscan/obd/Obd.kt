@@ -369,7 +369,8 @@ object Obd {
                     if (supported.isEmpty()) { oneByOneFailed = source.key; oneByOneAt = SystemClock.elapsedRealtime() }
                 }
                 if (apart == source.key) elm.together = false
-                val evSure = Ev.surely(ObdVehicle.effectiveMake(context), ObdVehicle.model(context))
+                val evSure = Ev.surely(ObdVehicle.effectiveMake(context), ObdVehicle.model(context)) ||
+                    dev.opencarscan.Garage.current(context)?.fuel == CarFuel.ELECTRIC.key
                 if (supported.isEmpty() && !evSure) silence?.let { throw it }
                 val evCar = evNamed.takeIf { evRefusedBy != source.key }
                 var ev = emptyMap<Int, Double>()

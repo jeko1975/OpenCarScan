@@ -29,6 +29,7 @@ const written = (p, v) => `${v == null ? '--' : format(p, v)} ${unit(p)}`.trimEn
 // ---- cruscotto ----
 
 const needles = new Cluster.Needles();
+const fuelText = key => 'car_' + key.replace('+', '_');
 const SAMPLE = {SPEED: 87, RPM: 3230, COOLANT: 88, FUEL: 62, LOAD: 46, VOLTAGE: 14.1, OIL: 96, THROTTLE: 22, INTAKE: 31, MAP: 68, AMBIENT: 18};
 /** Colore di allarme, con le soglie di ObdLimits.kt. */
 function level(id, v, rpm) {
@@ -443,7 +444,7 @@ function settings() {
         item(T('obd_model_title'), c?.model || T('obd_not_chosen'), async () => put('model', await pick(T('obd_model_title'), [], {free: true, none: T('obd_model_none'), more: api('models')}))),
         item(T('obd_year_title'), c?.year ? String(c.year) : vin(c?.yearShown), async () => put('year', await pick(T('obd_year_title'), start.years.map(String), {none: T('obd_year_unknown')}))),
         c ? item(T('car_name'), c.name || T('obd_not_chosen'), async () => put('name', await modal('picker', done => { const i = el('input', {value: c.name}); return [el('h1', {textContent: T('car_name')}), i, el('div', {className: 'end'}, button(T('obd_cancel'), () => done()), button(T('obd_save'), () => done(i.value), 'strong'))]; }))) : '',
-        c ? item(T('car_fuel'), T(c.fuel ? 'car_' + c.fuel : 'car_fuel_auto'), async () => { const all = ['petrol', 'diesel', 'lpg', 'ethanol'], v = await pick(T('car_fuel'), all.map(k => T('car_' + k)), {none: T('car_fuel_auto')}); if (v !== undefined) put('fuel', all.find(k => T('car_' + k) === v) || ''); }) : '',
+        c ? item(T('car_fuel'), T(c.fuel ? fuelText(c.fuel) : 'car_fuel_auto'), async () => { const all = ['petrol', 'diesel', 'lpg', 'ethanol', 'electric', 'petrol+electric', 'diesel+electric', 'petrol+lpg'], v = await pick(T('car_fuel'), all.map(k => T(fuelText(k))), {none: T('car_fuel_auto')}); if (v !== undefined) put('fuel', all.find(k => T(fuelText(k)) === v) || ''); }) : '',
         c ? item(T('car_cc'), c.cc ? num(c.cc, 0) : T('obd_not_chosen'), () => number('car_cc', 'cc', c.cc, 1)) : '',
         c ? item(T('car_price', T(imperial() ? 'unit_gallon' : 'unit_litre')), c.price ? num(c.price * (imperial() ? LITRES_GALLON : 1), 3) : T('obd_not_chosen'), () => number('car_price', 'price', c.price, imperial() ? LITRES_GALLON : 1)) : '',
         c ? button(T('car_add'), () => api('garage', {do: 'add'})) : '',

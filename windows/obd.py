@@ -217,7 +217,7 @@ class Obd:
                 self.one_by_one_failed = key, time.monotonic()
         e.together &= key != self.apart
         ev_named = self.ev_named(key)
-        sure = elm.TABLES.surely(self.car.make(), self.car.model())
+        sure = elm.TABLES.surely(self.car.make(), self.car.model()) or self.car.fuel() == "electric"
         if not have and silence and not sure:
             raise silence
         ev_car, ev, ev_km, ev_reads = self.ev_car(key), {}, None, []

@@ -27,7 +27,7 @@ object Garage {
         /** Adattatore di quest'auto ([ObdSource.key]) e il suo nome; "" = quello attuale. */
         val obdSource: String = "",
         val obdName: String = "",
-        /** Per il consumo: carburante ([dev.opencarscan.obd.Fuel.key], "" = quello che dice l'auto), cilindrata in cm³, prezzo al litro. */
+        /** Per il consumo: carburante ([dev.opencarscan.obd.CarFuel.key], "" = quello che dice l'auto), cilindrata in cm³, prezzo al litro. */
         val fuel: String = "",
         val cc: Double = 0.0,
         val price: Double = 0.0,

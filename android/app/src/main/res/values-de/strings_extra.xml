@@ -90,6 +90,10 @@
     <string name="car_diesel">Diesel</string>
     <string name="car_lpg">Autogas (LPG)</string>
     <string name="car_ethanol">Ethanol</string>
+    <string name="car_electric">Elektrisch</string>
+    <string name="car_petrol_electric">Benzin + Strom (Plug-in)</string>
+    <string name="car_diesel_electric">Diesel + Strom (Plug-in)</string>
+    <string name="car_petrol_lpg">Benzin + Autogas (LPG)</string>
     <string name="car_cc">Hubraum (cm³)</string>
     <string name="car_price">Kraftstoffpreis (pro %1$s)</string>
     <string name="unit_litre">Liter</string>

@@ -29,7 +29,7 @@ import dev.opencarscan.obd.ObdPrefs
 import dev.opencarscan.obd.ObdSource
 import dev.opencarscan.obd.ObdUi
 import dev.opencarscan.obd.ObdUsb
-import dev.opencarscan.obd.Fuel
+import dev.opencarscan.obd.CarFuel
 import dev.opencarscan.obd.ObdVehicle
 import dev.opencarscan.obd.Vin
 
@@ -158,10 +158,10 @@ class SettingsActivity : Activity() {
         if (car != null) {
             PhoneUi.row(box, R.drawable.ic_list, PhoneUi.GREY, getString(R.string.car_name), car.name.ifEmpty { getString(R.string.obd_not_chosen) }) { askName(car) }
             if (car.vin.isNotEmpty()) PhoneUi.row(box, R.drawable.ic_list, PhoneUi.GREY, getString(R.string.obd_vin_title), car.vin)
-            val fuels = Fuel.entries.map { getString(it.label) }
-            PhoneUi.row(box, R.drawable.ic_fuel, PhoneUi.AMBER, getString(R.string.car_fuel), Fuel.of(car.fuel)?.let { getString(it.label) } ?: getString(R.string.car_fuel_auto)) {
+            val fuels = CarFuel.entries.map { getString(it.label) }
+            PhoneUi.row(box, R.drawable.ic_fuel, PhoneUi.AMBER, getString(R.string.car_fuel), CarFuel.of(car.fuel)?.let { getString(it.label) } ?: getString(R.string.car_fuel_auto)) {
                 AlertDialog.Builder(this).setTitle(R.string.car_fuel).setItems((listOf(getString(R.string.car_fuel_auto)) + fuels).toTypedArray()) { _, i ->
-                    Garage.put(this, car.copy(fuel = Fuel.entries.getOrNull(i - 1)?.key.orEmpty()))
+                    Garage.put(this, car.copy(fuel = CarFuel.entries.getOrNull(i - 1)?.key.orEmpty()))
                     build()
                 }.setNegativeButton(R.string.obd_cancel, null).show()
             }

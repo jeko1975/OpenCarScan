@@ -21,6 +21,8 @@ KEY = {p["pid"]: p for p in PIDS}
 
 # ---- consumo: rapporto aria/carburante e densita' (g/l), come FuelCalc.kt ----
 FUEL = {"petrol": (14.7, 745), "diesel": (14.5, 832), "lpg": (15.5, 540), "ethanol": (9.0, 789)}
+# Cosa si sceglie per l'auto, e il carburante che si conta in litri; a gas il gas. Come CarFuel in TripCalc.kt.
+CAR_FUEL = {k: k for k in FUEL} | {"electric": "", "petrol+electric": "petrol", "diesel+electric": "diesel", "petrol+lpg": "lpg"}
 FUELS = {1: "petrol", 9: "petrol", 17: "petrol", 4: "diesel", 19: "diesel", 23: "diesel", 5: "lpg", 7: "lpg", 12: "lpg", 14: "lpg", 3: "ethanol", 11: "ethanol", 18: "ethanol"}
 STEP = 15_000  # due letture piu' lontane di cosi' non si uniscono
 
@@ -32,7 +34,7 @@ def litres_per_hour(v, fuel, cc):
         return 0.0
     if v.get("FUEL_RATE") is not None:
         return v["FUEL_RATE"]
-    afr, density = FUEL.get(fuel) or FUEL["petrol"]
+    afr, density = FUEL.get(CAR_FUEL.get(fuel)) or FUEL["petrol"]
     if v.get("FUEL_MASS") is not None:
         return v["FUEL_MASS"] / density * 3600
     air = v.get("MAF")
@@ -163,7 +165,7 @@ def trip(r, fuel="", cc=0):
                 while at[i] < len(ts) and ts[at[i]] <= a:
                     now[i] = vs[at[i]]
                     at[i] += 1
-            rate = litres_per_hour(now, fuel or r["fuel"], cc)
+            rate = litres_per_hour(now, CAR_FUEL.get(fuel) or r["fuel"], cc)
             if rate is None:
                 before = None
                 continue

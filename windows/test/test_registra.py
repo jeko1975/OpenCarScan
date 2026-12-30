@@ -62,6 +62,11 @@ class Recordings(unittest.TestCase):
         self.assertEqual(0, registra.litres_per_hour({"RPM": 0, "MAF": 3}, "petrol", 0))
         self.assertAlmostEqual(1.05, registra.litres_per_hour({"RPM": 800, "MAP": 35, "INTAKE": 25}, "petrol", 1600) * 1.0, 0)
 
+    def test_car_fuel(self):  # vedi RecFileTest.kt, carburanteDellAuto
+        v = {"RPM": 2000, "MAF": 10}
+        for key, fuel in {"petrol+electric": "petrol", "diesel+electric": "diesel", "petrol+lpg": "lpg", "electric": "petrol", "": "petrol"}.items():
+            self.assertEqual(registra.litres_per_hour(v, fuel, 0), registra.litres_per_hour(v, key, 0), key)
+
     def test_energy(self):
         """10 kW per mezz'ora, poi 5 kW indietro per sei minuti: 4,5 kWh, qualunque sia il segno della corrente."""
         for sign in (1, -1):

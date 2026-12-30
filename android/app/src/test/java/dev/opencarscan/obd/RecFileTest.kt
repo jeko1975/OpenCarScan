@@ -43,6 +43,13 @@ class RecFileTest {
         assertEquals("4f435352010000018bcfe568000461757 46f06706574726f6c000d904eac02ef0170f2bb0164f00420".replace(" ", ""), b.joinToString("") { "%02x".format(it) })
     }
 
+    /** Come test_car_fuel in test_registra.py. */
+    @Test fun carburanteDellAuto() {
+        val want = mapOf("petrol+electric" to Fuel.PETROL, "diesel+electric" to Fuel.DIESEL, "petrol+lpg" to Fuel.LPG, "electric" to null, "lpg" to Fuel.LPG, "" to null, "altro" to null)
+        for ((k, f) in want) assertEquals(k, f, Fuel.of(k))
+        assertEquals(CarFuel.entries.map { it.fuel }, CarFuel.entries.map { Fuel.of(it.key) })
+    }
+
     @Test fun viaggio() {
         val t = TripCalc.of(rec((0..3600 step 5).flatMap { s -> listOf(Row(s * 1000L, ObdPid.SPEED, 100.0), Row(s * 1000L, ObdPid.RPM, 2500.0), Row(s * 1000L, ObdPid.MAF, 10.0)) }), null, 0.0)
         assertEquals(100.0, t.km, 0.001)

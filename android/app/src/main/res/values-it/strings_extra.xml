@@ -90,6 +90,10 @@
     <string name="car_diesel">Gasolio</string>
     <string name="car_lpg">GPL</string>
     <string name="car_ethanol">Etanolo</string>
+    <string name="car_electric">Elettrica</string>
+    <string name="car_petrol_electric">Benzina + elettrica (plug-in)</string>
+    <string name="car_diesel_electric">Gasolio + elettrica (plug-in)</string>
+    <string name="car_petrol_lpg">Benzina + GPL</string>
     <string name="car_cc">Cilindrata (cm³)</string>
     <string name="car_price">Prezzo del carburante (al %1$s)</string>
     <string name="unit_litre">litro</string>

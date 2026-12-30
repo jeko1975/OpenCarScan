@@ -291,8 +291,9 @@ def parse(mode, lines, can):
     return reply(messages, len(good) < len(open_) or error, refused, no_data, can)
 
 
-def code_list(outcome, codes=(), partial=False):
-    return {"outcome": outcome, "codes": list(dict.fromkeys(codes)), "partial": partial}
+def code_list(outcome, codes=(), partial=False, ecus=()):
+    """[ecus]: chi ha risposto, anche senza codici; con lo storico serve a dire che un codice non c'e' piu'."""
+    return {"outcome": outcome, "codes": list(dict.fromkeys(codes)), "partial": partial, "ecus": sorted(set(ecus))}
 
 
 def decode_codes(r, can):
@@ -307,7 +308,7 @@ def decode_codes(r, can):
             short |= len(data) < count
             data = data[:count]
         out += [(c, m.ecu) for c in (dtc(*data[i:i + 2]) for i in range(0, len(data) // 2 * 2, 2)) if c]
-    return code_list(OK, out, r.garbled or short)
+    return code_list(OK, out, r.garbled or short, [m.ecu for m in r.messages])
 
 
 UDS_WAIT = "7F1978"

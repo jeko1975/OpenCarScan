@@ -84,7 +84,7 @@ class SettingsActivity : Activity() {
         PhoneUi.row(adapter, R.drawable.ic_wifi, PhoneUi.GREY, getString(R.string.obd_wifi_title), getString(R.string.obd_wifi_sub)) { chooseWifi() }
         PhoneUi.row(adapter, R.drawable.ic_settings, PhoneUi.GREY, getString(R.string.obd_pair_title), getString(R.string.obd_pair_sub)) { openBluetoothSettings() }
         PhoneUi.addSection(page, adapter)
-        hint(getString(R.string.obd_type_value) + "\n\n" + getString(R.string.obd_wifi_limits))
+        hint(listOf(R.string.obd_type_value, R.string.obd_adapter_notes, R.string.obd_wifi_limits).joinToString("\n\n") { getString(it) })
 
         buildCar()
 

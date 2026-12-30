@@ -30,7 +30,7 @@ object ObdHistory {
     }
 
     fun root(context: Context, sim: Boolean): File =
-        File(context.filesDir, "obd_history/" + if (sim) SIM else REAL)
+        File(context.noBackupFilesDir, "obd_history/" + if (sim) SIM else REAL)
 
     /** La sorgente scelta adesso e' il simulatore: le schermate mostrano i suoi dati, non quelli veri. */
     fun simulated(context: Context): Boolean = ObdPrefs.source(context).kind == ObdSource.Kind.SIMULATOR

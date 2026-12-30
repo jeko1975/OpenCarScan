@@ -521,6 +521,26 @@ class Ports(unittest.TestCase):
     def test_profiles_as_android(self):
         src = (KOTLIN / "ObdBle.kt").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r'Triple\("([^"]+)", "([^"]+)", "([^"]+)"\)', src), list(porte.PROFILES))
+        for name, value in (("ADAPTER_SERVICES", porte.ADAPTER_SERVICES), ("UPDATE", porte.UPDATE)):
+            self.assertEqual(re.findall('"([^"]+)"', src.split(f"val {name} = setOf(")[1].split(")")[0]), list(value))
+
+    def test_adapters(self):
+        """I nomi veri degli adattatori degli altri progetti, e la scelta del canale: mai nei servizi di aggiornamento."""
+        for name in ("OBDLink CX", "IOS-Vlink", "vLinker MC-IOS", "WiC_14c19f", "UniCarScan", "FIXD", "Carly Adapter", "TOPDON_760110", "FasLink M2",
+                     "7Q-Automati", "V-checker", "iOBD2 mini", "Kiwi 3A", "TONWON", "KW902", "DODYMPS OBD2", "MAPCAR", "THINKCAR"):
+            self.assertTrue(porte.looks_like_obd(name), name)
+        for name in ("JBL Flip", "Galaxy Buds", "Govee_H6008", "BlueDriver 2.39"):
+            self.assertFalse(porte.looks_like_obd(name), name)
+        self.assertTrue(all(porte.wifi(a) for a, _ in elm.COMMON["places"]))
+        full = lambda u: f"0000{u}-0000-1000-8000-00805f9b34fb" if len(u) == 4 else u
+        thing = lambda **k: type("X", (), k)()
+        gatt = lambda *services: [thing(uuid=full(s), characteristics=[thing(uuid=full(c), properties=p) for c, p in chars]) for s, chars in services]
+        N, W, B = ["notify"], ["write"], ["notify", "write"]
+        for service, notify, write in porte.PROFILES:
+            got = porte.pick(gatt(("fe59", [("8ec9", B)]), ("180d", [("2a37", B)]), (service, [(notify, B)] if notify == write else [(notify, N), (write, W)])))
+            self.assertEqual([full(notify), full(write)], [c.uuid for c in got], service)
+        self.assertEqual(full("b020"), porte.pick(gatt(("786ef0cc-2a93-332c-0356-0cc60629af99", [("b030", W), ("b020", N)])))[0].uuid)
+        self.assertIsNone(porte.pick(gatt(("fe59", [("8ec9", B)]), ("1805", [("2a2b", B)]), ("fef5", [("0001", B)]))))
 
 
 class Car:
@@ -664,8 +684,8 @@ class Reading(unittest.TestCase):
                 def unit(self, x):
                     return [(0, "7F2231")] if x in silent else super().unit(x)
 
-                def battery(self, read):
-                    s = super().battery(read)
+                def battery(self, read, *a):
+                    s = super().battery(read, *a)
                     return f"0000{round(volts * 64):04X}0000" if read.cmd == "221F9A" else f"{round(soc * 2.55):02X}" if read.cmd == "221F5B" else s
             return lambda: Petrol(slow=False, ev=c)
         s = self.session(of(180), Car("Toyota", "Yaris"), lambda s: s["values"].get("EV_SOC"))

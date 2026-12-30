@@ -28,7 +28,7 @@ EXTRA = {
         "obd_car_hint": "Make and model give a meaning to the maker's own codes, and are added when you search for a code online. If you don't choose them, those read from the vehicle identification number are used; the number stays on this PC.",
         "obd_dtc_tap": "Click a code to search for it online",
         "obd_log_title": "OBD log", "obd_log_share": "Open the folder", "win_ports": "Ports of this PC", "win_no_ports": "No COM port found",
-        "win_other": "Other", "win_close": "Close", "win_save_report": "Save the report", "win_saved": "Saved in %1$s", "win_full": "Full screen",
+        "win_other": "Other", "win_close": "Close", "win_save_pdf": "Save the PDF", "win_save_text": "Save the values as text", "win_saved": "Saved in %1$s", "win_full": "Full screen",
         "win_adapter_volts": "%1$s V at the socket", "win_range": "%1$s–%2$s",
     },
     "it": {
@@ -43,7 +43,7 @@ EXTRA = {
         "obd_car_hint": "Marca e modello danno un senso ai codici del costruttore e si aggiungono quando cerchi un codice in rete. Se non li scegli si usano quelli letti dal telaio, che resta su questo PC.",
         "obd_dtc_tap": "Fai clic su un codice per cercarlo in rete",
         "obd_log_title": "Registro OBD", "obd_log_share": "Apri la cartella", "win_ports": "Porte di questo PC", "win_no_ports": "Nessuna porta COM trovata",
-        "win_other": "Altro", "win_close": "Chiudi", "win_save_report": "Salva il rapporto", "win_saved": "Salvato in %1$s", "win_full": "Schermo intero",
+        "win_other": "Altro", "win_close": "Chiudi", "win_save_pdf": "Salva il PDF", "win_save_text": "Salva i valori come testo", "win_saved": "Salvato in %1$s", "win_full": "Schermo intero",
         "win_adapter_volts": "%1$s V alla presa", "win_range": "%1$s–%2$s",
     },
     "fr": {
@@ -58,7 +58,7 @@ EXTRA = {
         "obd_car_hint": "La marque et le modèle donnent un sens aux codes du constructeur et s'ajoutent à la recherche d'un code en ligne. Sans choix, on utilise ceux lus dans le numéro de série, qui reste sur ce PC.",
         "obd_dtc_tap": "Cliquez sur un code pour le chercher en ligne",
         "obd_log_title": "Journal OBD", "obd_log_share": "Ouvrir le dossier", "win_ports": "Ports de ce PC", "win_no_ports": "Aucun port COM trouvé",
-        "win_other": "Autre", "win_close": "Fermer", "win_save_report": "Enregistrer le rapport", "win_saved": "Enregistré dans %1$s", "win_full": "Plein écran",
+        "win_other": "Autre", "win_close": "Fermer", "win_save_pdf": "Enregistrer le PDF", "win_save_text": "Enregistrer les valeurs en texte", "win_saved": "Enregistré dans %1$s", "win_full": "Plein écran",
         "win_adapter_volts": "%1$s V à la prise", "win_range": "%1$s–%2$s",
     },
     "de": {
@@ -73,7 +73,7 @@ EXTRA = {
         "obd_car_hint": "Marke und Modell geben den Herstellercodes einen Sinn und werden bei der Suche im Internet angehängt. Ohne Auswahl gelten die aus der Fahrgestellnummer gelesenen; sie bleibt auf diesem PC.",
         "obd_dtc_tap": "Auf einen Code klicken, um ihn im Internet zu suchen",
         "obd_log_title": "OBD-Protokoll", "obd_log_share": "Ordner öffnen", "win_ports": "Anschlüsse dieses PCs", "win_no_ports": "Kein COM-Anschluss gefunden",
-        "win_other": "Andere", "win_close": "Schließen", "win_save_report": "Bericht speichern", "win_saved": "Gespeichert in %1$s", "win_full": "Vollbild",
+        "win_other": "Andere", "win_close": "Schließen", "win_save_pdf": "PDF speichern", "win_save_text": "Werte als Text speichern", "win_saved": "Gespeichert in %1$s", "win_full": "Vollbild",
         "win_adapter_volts": "%1$s V an der Buchse", "win_range": "%1$s–%2$s",
     },
     "es": {
@@ -88,12 +88,13 @@ EXTRA = {
         "obd_car_hint": "La marca y el modelo dan sentido a los códigos del fabricante y se añaden al buscar un código en la red. Si no los eliges se usan los leídos del bastidor, que se queda en este PC.",
         "obd_dtc_tap": "Haz clic en un código para buscarlo en la red",
         "obd_log_title": "Registro OBD", "obd_log_share": "Abrir la carpeta", "win_ports": "Puertos de este PC", "win_no_ports": "No se ha encontrado ningún puerto COM",
-        "win_other": "Otro", "win_close": "Cerrar", "win_save_report": "Guardar el informe", "win_saved": "Guardado en %1$s", "win_full": "Pantalla completa",
+        "win_other": "Otro", "win_close": "Cerrar", "win_save_pdf": "Guardar el PDF", "win_save_text": "Guardar los valores como texto", "win_saved": "Guardado en %1$s", "win_full": "Pantalla completa",
         "win_adapter_volts": "%1$s V en la toma", "win_range": "%1$s–%2$s",
     },
 }
 # Testi che parlano del telefono o di Android Auto: qui non servono.
-UNUSED = ("app_more_on_phone", "obd_hint_", "obd_ble_location_off", "obd_ble_scan_permission", "obd_status_no_permission", "obd_log_message", "obd_log_sub")
+UNUSED = ("app_more_on_phone", "obd_hint_", "obd_ble_location_off", "obd_ble_scan_permission", "obd_status_no_permission", "obd_log_message", "obd_log_sub", "rp_preview", "rp_no_app", "rp_share", "rp_print")
+PHONE = re.compile(r"\b(?:(this) phone|(the) phone|(questo) telefono|(il) telefono|(ce) téléphone|(le) téléphone|(diesem) Telefon|das Telefon|(este) teléfono|(el) teléfono)\b")
 
 
 def kotlin(name):
@@ -113,7 +114,7 @@ def texts(folder):
             if e.tag == "string":
                 out[e.get("name")] = clean(e.text or "")
             elif e.tag == "plurals":
-                out |= {f"{e.get('name')}_{i.get('quantity')}": clean(i.text or "") for i in e}
+                out |= {f"{e.get('name')}_{i.get('quantity')}": clean(i.text or "") for i in e if i.get("quantity") != "many"}
     return {k: v for k, v in out.items() if not k.startswith(UNUSED)}
 
 
@@ -168,6 +169,7 @@ def build():
     lines = lambda f: [l for l in (APP / f"resources/dev/opencarscan/obd/{f}").read_text(encoding="utf-8").splitlines() if l and l[0] != "#"]
     ev, units = lines("ev.txt"), lines("moduli.txt")
     kinds = {s.partition(":")[2] for l in units if l.startswith("make") for s in l.split("|")[2].split(" ")} - {""}
+    places = re.findall(r'"([\d.]+:\d+)" to "([^"]+)"', between(kotlin("ObdWifi"), "val PLACES", "/** Da proporre"))
     names2 = {f"ecu_{k}" for k in kinds} | {"fault_" + l.split("|")[2] for l in units if l.startswith("fault")}
     assert len(parts) > 140 and len(faults) == 25 and len(specific) > 60 and len(groups) > 180 and len(models) > 20 and len(makes) > 120
     assert len(wmi) > 90 and len(uas) == diag.count(" to Uas(") and len(styles) == 26 and "ELM" in names
@@ -175,6 +177,7 @@ def build():
     for l, t in langs.items():
         # Un testo che non cambia da lingua a lingua sta solo in values.
         t |= {k: v for k, v in langs["en"].items() if k not in t} | EXTRA[l]
+        t |= {k: PHONE.sub(lambda m: (next(filter(None, m.groups()), "der")) + " PC", t[k]) for k in ("fh_how_text", "bat_how_text")}
         assert t.keys() == langs["en"].keys() | EXTRA["en"].keys() and EXTRA[l].keys() == EXTRA["en"].keys(), l
         missing = names2 - t.keys()
         assert not missing, (l, missing)
@@ -182,7 +185,7 @@ def build():
         assert not missing, (l, missing)
     return json.dumps({
         "version": re.search(r'versionName = "([^"]+)"', (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8"))[1],
-        "texts": langs, "pids": pids(), "uas": uas, "styles": styles, "names": names,
+        "texts": langs, "pids": pids(), "uas": uas, "styles": styles, "names": names, "places": places,
         "ev": ev, "extra": lines("valori.txt"), "units": units, "faultTypes": {int(t, 16): l.split("|")[2] for l in units if l.startswith("fault") for t in l.split("|")[1].split(" ")},
         "makes": makes, "models": models, "wmi": wmi,
         "dtc": {"parts": parts, "faults": faults, "specific": specific, "psa": groups, "table": dtc},

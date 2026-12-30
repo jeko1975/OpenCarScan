@@ -19,13 +19,30 @@ With an ELM327 adapter in the car's OBD socket it shows the engine values and ex
 - **Charts** of up to six values, live or from a recording.
 - **Alerts**: a sound and a message when a value goes past the limits you choose or a new trouble code appears.
 - **Maintenance** by distance or time, a **read-only terminal**, and the **dashboard mirrored** to be reflected in the windscreen at night.
-- **Bluetooth, Bluetooth LE, Wi-Fi and USB adapters**; on Android, USB needs an OTG cable.
+- **Bluetooth, Bluetooth LE, Wi-Fi and USB adapters**; on Android, USB needs an OTG cable. [Which ones it recognises](#adapters).
+- **Fault history**, **battery over time** and a **PDF report** for the mechanic.
 - **Built-in simulator**: try everything without a car.
 - English, Italian, French, German, Spanish; km or miles, °C or °F.
 
 **Read-only.** The car only ever receives read requests. The one exception is clearing trouble codes, which you ask for, confirm twice, and can only do with the car standing still.
 
 > **First version, tested only with the simulator and a fake adapter.** Not yet with real adapters, USB cables or in a real car: if you try it, [tell us how it went](https://github.com/jeko1975/OpenCarScan/issues) and attach the OBD log the app can share.
+
+## Adapters
+
+You need an ELM327 adapter or a compatible one (STN too). These are recognised by their name or by the channel they use:
+
+| Link | Adapters |
+|---|---|
+| Classic Bluetooth | ELM327 and clones, OBDLink LX and MX+, vLinker, Vgate iCar, Veepeak, Konnwei, BAFX, Viecar, Kiwi, Panlong, Nexas, Tonwon, Foseal, Kobra |
+| Bluetooth LE | Veepeak OBDCheck BLE and BLE+, Vgate iCar Pro, vLinker, OBDLink CX, Viecar, UniCarScan, Carista, FIXD, LELink, FasLink, V-checker, Kiwi 3, iOBD2 mini, TOPDON, DODYMPS, WiCAN, HM-10, Microchip and Nordic modules |
+| Wi-Fi | common ELM327 (`192.168.0.10:35000`), OBDLink MX and WiFi, WiCAN (`192.168.80.1:3333`) and WiCAN PRO, any other address by hand |
+| USB | cables with an FTDI, CH340, CP210x, PL2303 or CDC chip: OBDLink SX and EX, vLinker FS, ELM327 |
+
+- An adapter with another name can still be chosen: the app looks for the right channel by itself.
+- OBDLink CX and WiCAN want to be paired over Bluetooth LE; set a WiCAN to the elm327 protocol first.
+- Adapters that only talk to their own app, such as BlueDriver, do not work. Some Carista, FIXD, Carly and TOPDON models may do the same.
+- Names and channels come from other open projects and from the [DongleScope](https://github.com/OSUSecLab/DongleScope) study: **we have not tried them one by one**.
 
 ## The dashboards
 

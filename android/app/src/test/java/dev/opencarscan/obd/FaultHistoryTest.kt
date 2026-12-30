@@ -34,7 +34,7 @@ class FaultHistoryTest {
         FaultHistory.onRead(context, car, sim, mapOf(FaultKind.STORED to CodeList(Outcome.OK, codes.map { EcuCode(it, "7E8") }, ecus = setOf("7E8"))))
 
     /** Le auto con uno storico su disco, a scritture finite. */
-    private fun files(): Set<String> { load("auto-b"); return File(c.filesDir, "obd_history/auto/faults").list().orEmpty().map { it.removeSuffix(".json") }.toSet() }
+    private fun files(): Set<String> { load("auto-b"); return File(c.noBackupFilesDir, "obd_history/auto/faults").list().orEmpty().map { it.removeSuffix(".json") }.toSet() }
 
     private fun load(car: String, sim: Boolean = false, context: FakeContext = c): FaultLog {
         var out: FaultLog? = null
@@ -59,8 +59,8 @@ class FaultHistoryTest {
         read("auto-a", "P0420")
         assertEquals(setOf("P0133"), load(ObdHistory.SIM, sim = true).faults.keys)
         assertEquals(setOf("auto-a"), files())
-        assertTrue(File(c.filesDir, "obd_history/sim/faults/sim.json").exists())
-        assertEquals(listOf("auto-a.json"), File(c.filesDir, "obd_history/auto/faults").list()?.toList())
+        assertTrue(File(c.noBackupFilesDir, "obd_history/sim/faults/sim.json").exists())
+        assertEquals(listOf("auto-a.json"), File(c.noBackupFilesDir, "obd_history/auto/faults").list()?.toList())
     }
 
     @Test fun spentoNonAggiunge() {
@@ -80,6 +80,6 @@ class FaultHistoryTest {
     @Test fun nomeDiFileMaiFuoriDallaCartella() {
         read("../../fuori", "P0420")
         assertTrue(files().isEmpty())
-        assertFalse(File(c.filesDir, "fuori.json").exists())
+        assertFalse(File(c.noBackupFilesDir, "fuori.json").exists())
     }
 }

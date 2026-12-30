@@ -11,7 +11,7 @@ const api = async (name, body = {}) => {
 let common, texts, skins, start, state = null;
 const PID = {};
 /** Testo tradotto, coi segnaposto di Android: %1$s, %d. */
-const T = (key, ...v) => { let n = 0; return (texts[key] ?? key).replace(/%(?:(\d)\$)?[sd]/g, (_, i) => v[i ? i - 1 : n++]); };
+const T = (key, ...v) => { let n = 0; return (texts[key] ?? key).replace(/%(?:(\d)\$)?(?:0(\d))?[sd]/g, (_, i, zeros) => String(v[i ? i - 1 : n++]).padStart(zeros || 0, '0')); };
 const plural = (key, n) => T(key + (n === 1 ? '_one' : '_other'), n);
 
 // ---- numeri ----
@@ -175,7 +175,7 @@ function faults() {
     if (PROBLEM[list.outcome]) return [head, problem(list.outcome)];
     if (!list.codes.length) return [head, plain(T(list.partial ? 'obd_diag_partial' : 'obd_diag_no_codes'), list.partial ? 'bad' : 'ok')];
     return [head, hint && line(T(hint)), ...list.codes.map(([c, ecu]) => el('button', {className: 'code', onclick: () => api('search', {code: c})},
-      el('b', {textContent: c}), state.names[c] || '', many && ecu && el('small', {textContent: ' ' + T('obd_diag_ecu', ecu)}))),
+      el('b', {textContent: c}), state.names[c] || '', state.past[c] && el('small', {textContent: faultBrief(state.past[c])}), many && ecu && el('small', {textContent: ' ' + T('obd_diag_ecu', ecu)}))),
       list.codes.some(c => state.psaCodes.includes(c[0])) && line(T('psa_dtc_note')), list.partial && line(T('obd_diag_partial'), 'bad')];
   };
   out.push(...codes('obd_diag_stored', '', d.stored, state.reading, state.failed));
@@ -321,7 +321,7 @@ function functions(on) {
   const said = {RUNNING: ['obd_dtc_clearing', 'wait'], DONE: ['obd_dtc_cleared', 'ok'], REFUSED: ['obd_dtc_clear_refused', 'bad'], FAILED: ['obd_dtc_clear_failed', 'bad']}[state.clear];
   return [el('h2', {textContent: T('obd_dash_functions')}), el('div', {className: 'buttons'},
     button(T('obd_dtc_reread'), () => api('ask', {what: state.moving ? ['codes'] : ['codes', 'diagnosis', ...(state.diag?.tests ? ['tests'] : [])]})),
-    state.diag?.stored && button(T('win_save_report'), report),
+    state.diag?.stored && button(T('rp_title'), () => tools('sheet')), button(T('fh_title'), () => tools('faultlog')),
     can && button(T('obd_dtc_clear'), askClear, 'danger'), can && line(T('obd_dtc_clear_hint'))), said && plain(T(said[0]), said[1])];
 }
 
@@ -424,9 +424,11 @@ function settings() {
         !known && now.startsWith('ble:') ? item(deviceName(), 'BLE', () => {}, true) : ''),
       el('div', {className: 'pair', style: 'margin-top:6px'}, button(T('obd_ble_scan'), scan), button(T('obd_pair_title'), () => api('open', {what: 'bluetooth'}))),
       ble ? el('div', {className: 'list'}, scanning ? line(T('obd_ble_scanning')) : ble.length ? '' : line(T('obd_ble_none_found')), ...ble.map(d => item(d.name, d.key.slice(4), () => choose(d.key, d.name), d.key === now))) : '',
-      line(T('obd_type_value')), line(T('obd_pair_sub')),
+      line(T('obd_type_value')), line(T('obd_pair_sub')), line(T('obd_adapter_notes')),
       el('h2', {textContent: T('obd_wifi_name')}), line(T('obd_wifi_ask')),
       el('div', {className: 'two'}, host, port, button(T('obd_wifi_save'), saveWifi, now.startsWith('wifi:') ? 'on' : '')),
+      line(T('obd_wifi_places')),
+      el('div', {className: 'list pair'}, ...common.places.map(([address, who]) => item(address, who, () => { [host.value, port.value] = address.split(':'); }))),
       line(T('obd_wifi_limits')),
       el('h2', {textContent: T('win_other')}),
       el('div', {className: 'pair'}, button(T('obd_simulator_choice'), () => choose('sim', ''), now === 'sim' ? 'on' : ''), button(T('obd_device_none'), () => choose('', ''), now ? '' : 'on')));

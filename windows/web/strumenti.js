@@ -157,14 +157,14 @@ const form = (title, fields, go, extra) => modal('picker', done => [el('h1', {te
 
 function tools(which) {
   if (which) tab = which;
-  const TABS = {trips: 'rec_title', chart: 'chart_title', alerts: 'alerts_title', upkeep: 'upkeep_title', terminal: 'terminal_title', hud: 'hud_title'};
+  const TABS = {trips: 'rec_title', chart: 'chart_title', alerts: 'alerts_title', upkeep: 'upkeep_title', faultlog: 'fh_title', battery: 'bat_title', sheet: 'rp_title', terminal: 'terminal_title', hud: 'hud_title'};
   const bar = el('div', {className: 'tabs', role: 'tablist'}), page = el('div', {className: 'page'});
   const open = k => {
     if (k === 'hud') { $('dialog').close(); return hud(); }
     tab = k; onState = null;
     bar.replaceChildren(...Object.entries(TABS).map(([i, t]) => el('button', {textContent: T(t), role: 'tab', ariaSelected: i === k, className: i === k ? 'on' : '', onclick: () => open(i)})));
     page.replaceChildren();
-    ({trips, chart, alerts, upkeep, terminal})[k](page);
+    ({trips, chart, alerts, upkeep, faultlog, battery, sheet, terminal})[k](page);
   };
   refreshSettings = null;
   const closed = modal('dialog', done => [bar, page, el('div', {className: 'end'}, button(T('win_close'), () => done(), 'strong'))]);

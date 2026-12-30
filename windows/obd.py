@@ -9,6 +9,7 @@ import avvisi
 import centraline
 import porte
 import registra
+import storico
 from elm import BY_ID, PIDS, FAILED, NO_ANSWER, OK, UNSUPPORTED, AdapterState, Elm, NoCar
 
 SLOW_EVERY = 6  # la tensione chiesta all'adattatore una volta ogni tanti giri
@@ -60,8 +61,8 @@ class Log:
 class Obd:
     """[car]: chi sa qual e' l'auto: make(), vin_read(telaio). [log]: funzione che scrive una riga."""
 
-    def __init__(self, log, car, open_port=porte.transport, recorder=None):
-        self.log, self.car, self.open_port, self.recorder = log, car, open_port, recorder
+    def __init__(self, log, car, open_port=porte.transport, recorder=None, history=None):
+        self.log, self.car, self.open_port, self.recorder, self.history = log, car, open_port, recorder, history
         self.raw, self.fuel, self.limits, self.alarm = None, None, lambda: {}, lambda: None
         self.state, self.version = dict(EMPTY), 0
         self.changed, self.wake = threading.Condition(), threading.Event()
@@ -138,6 +139,14 @@ class Obd:
         self.publish(**EMPTY | {"status": status, "device": self.name} | what)
         if self.recorder and status != "CONNECTED":
             self.recorder.lost()
+
+    def note(self, what, *more, **named):
+        """Allo storico; un disco pieno o un file rovinato non fermano la lettura."""
+        try:
+            if self.history:
+                getattr(self.history, what)(self.key == "sim", *more, **named)
+        except (OSError, ValueError, KeyError, TypeError) as x:
+            self.log(f"storico: {type(x).__name__}: {x}")
 
     def nap(self, seconds):
         self.wake.wait(seconds)
@@ -217,6 +226,7 @@ class Obd:
             ev, ev_km, ev_reads = self.probe_ev(e, key, ev_car, True)
         if not have and not ev:
             self.fresh("NO_CAR", adapter=e.version, volts=rest)
+            self.note("battery", volts=rest, mute=True)
             self.port.close()
             self.nap(10)
             return False
@@ -229,6 +239,8 @@ class Obd:
             pass
         except OSError as x:
             self.log(f"telaio non letto: {x}")
+        self.note("link")
+        self.note("battery", volts=rest)
         values = self.probe_psa(e, key, have)
         fuel = None
         try:
@@ -360,6 +372,7 @@ class Obd:
             self.publish(values=values, volts=volts, moving=self.moving(values))
             if self.recorder:
                 self.recorder.feed(read, self.state["dtcs"], key == "sim", self.fuel)
+            self.note("battery", read, volts if slow and "VOLTAGE" not in values else None)
             new = gate.feed(read, self.state["dtcs"], self.limits())
             if new:
                 self.publish(alert={"at": time.time(), "list": new})
@@ -457,6 +470,8 @@ class Obd:
         self.wants.discard("cells")
         found = found if len(found) >= 8 else {}
         self.log(f"celle: {len(found)}" + (f", da {min(found.values()):.3f} a {max(found.values()):.3f} V" if found else ""))
+        if found:
+            self.note("ev", self.state["values"], found)
         self.publish(cells={"running": False, "volts": found, "at": time.time()})
 
     def scan(self, e, key, have):
@@ -543,6 +558,7 @@ class Obd:
         # Fuori dal CAN il silenzio puo' voler dire «nessun codice»: vale se lo dice anche il PID 01.
         codes = (None if stored["partial"] and not stored["codes"] else names(stored)) if stored["outcome"] == OK else \
             [] if stored["outcome"] == NO_ANSWER and status and status[1] == 0 else None
+        self.note("read", {"stored": storico.silent(stored, status), "maker": maker}, status[1] if status else None)
         before = (self.state["diag"] or {}).get("maker")
         if maker and maker["outcome"] == FAILED and before and before["codes"]:  # una lettura andata male non fa sparire i codici di prima
             maker = before | {"partial": True}
@@ -579,6 +595,8 @@ class Obd:
         except OSError as x:
             self.log(f"cancellazione non riuscita: {x}")
             done = False
+        if done:
+            self.note("clear")
         self.log("codici cancellati" if done else "l'auto non ha accettato la cancellazione")
         again = "sinceClear" in (self.state["diag"] or {})  # i controlli sono ripartiti da zero: si rileggono
         self.wants |= {"codes", "diagnosis"} if again else {"codes"}
@@ -616,14 +634,17 @@ class Obd:
         if "diagnosis" in self.wants:
             self.wants.discard("diagnosis")
             none = elm.code_list(FAILED)
-            step("pending", none, lambda: e.codes(7))
-            step("permanent", none, lambda: e.codes(10))
-            step("freeze", {"outcome": FAILED, "frames": [], "partial": False}, lambda: e.freeze_frames(breathe))
+            pending = step("pending", none, lambda: e.codes(7))
+            permanent = step("permanent", none, lambda: e.codes(10))
+            freeze = step("freeze", {"outcome": FAILED, "frames": [], "partial": False}, lambda: e.freeze_frames(breathe))
             lost = {"outcome": FAILED, "ecus": [], "partial": False}
             checks = lambda pid, diesel: e.readiness(pid, diesel) if pid in have else lost | {"outcome": UNSUPPORTED}
             clear = step("sinceClear", lost, lambda: checks(elm.MONITOR_STATUS, None))
             diesel = next((x["diesel"] for x in clear["ecus"] if x["done"]), None)
-            step("thisTrip", lost, lambda: checks(elm.MONITOR_TRIP, diesel))
+            trip = step("thisTrip", lost, lambda: checks(elm.MONITOR_TRIP, diesel))
+            self.note("read", {"pending": pending, "permanent": permanent})
+            self.note("diagnosis", freeze, clear, trip, self.state["mil"])
+            self.note("ev", self.state["values"], {})
             self.publish(diagReading=False)
         if "tests" in self.wants:
             self.wants.discard("tests")

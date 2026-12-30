@@ -19,15 +19,22 @@ from finta import Simulator
 
 # Prima le velocita' piu' diffuse. Col Bluetooth non conta: va bene la prima.
 BAUDS = (38400, 115200, 9600, 230400, 500000)
+# Dei cavi USB piu' veloci (vLinker FS, OBDLink EX regolati da altri programmi) o piu' vecchi: solo se le prime tacciono.
+USB_BAUDS = (921600, 2000000, 460800, 57600, 19200)
 # Servizio, caratteristica che notifica, caratteristica da scrivere: gli stessi di ObdBle.kt.
 PROFILES = (
-    ("fff0", "fff1", "fff2"), ("ffe0", "ffe1", "ffe1"), ("18f0", "2af0", "2af1"),
+    ("fff0", "fff1", "fff2"), ("ffe0", "ffe1", "ffe1"), ("ffe0", "ffe1", "ffe2"), ("18f0", "2af0", "2af1"),
     ("49535343-fe7d-4ae5-8fa9-9fafd205e455", "49535343-1e4d-4bd9-ba61-23c647249616", "49535343-8841-43f4-a8d4-ecbe34729bb3"),
     ("e7810a71-73ae-499d-8c15-faa9aef0c3f2", "bef8d6c9-9c21-4c9e-b632-bd58c1009f9f", "bef8d6c9-9c21-4c9e-b632-bd58c1009f9f"),
     ("6e400001-b5a3-f393-e0a9-e50e24dcca9e", "6e400003-b5a3-f393-e0a9-e50e24dcca9e", "6e400002-b5a3-f393-e0a9-e50e24dcca9e"),
+    ("fee0", "fee1", "fee3"), ("1000", "1002", "1001"), ("e010", "e011", "e011"),
+    ("0783b03e-8535-b5a0-7140-a304d2495cb7", "0783b03e-8535-b5a0-7140-a304d2495cb8", "0783b03e-8535-b5a0-7140-a304d2495cba"),
+    ("e47c8027-cca1-4e3b-981f-bdc47abeb5b5", "cacc07ff-ffff-4c48-8fae-a9ef71b75e26", "1cce1ea8-bd34-4813-a00a-c76e028fadcb"),
 )
-ADAPTER_SERVICES = ("fff0", "18f0", "e7810a71-73ae-499d-8c15-faa9aef0c3f2")
-STANDARD = ("1800", "1801", "180a", "180f")
+ADAPTER_SERVICES = ("fff0", "18f0", "beef", "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
+                    "0783b03e-8535-b5a0-7140-a304d2495cb7", "e47c8027-cca1-4e3b-981f-bdc47abeb5b5")
+# Aggiornamento del modulo Bluetooth (Nordic, Dialog, Silicon Labs, Telink): li' non si scrive mai.
+UPDATE = ("fe59", "fef5", "1d14d6ee-fd63-4fa1-bfa4-8f47b42119f0", "00010203-0405-0607-0809-0a0b0c0d1912")
 
 
 class Busy(OSError):
@@ -40,6 +47,11 @@ class BluetoothOff(OSError):
 
 class WifiOff(OSError):
     """Il PC non e' sulla rete dell'adattatore."""
+
+
+def skipped(service):
+    """Servizi che nella ricerca generica non contano: quelli standard (18xx, tranne 18F0 che e' di Vgate) e gli aggiornamenti."""
+    return service in UPDATE or len(service) == 4 and service.startswith("18") and service != "18f0"
 
 
 def looks_like_obd(name):
@@ -109,8 +121,12 @@ class Com:
             raise (Busy if "PermissionError" in str(e) else OSError)(f"{self.port}: {e}") from None
         # A una velocita' sbagliata la risposta e' illeggibile o non arriva: si prova con ATE0. Mai una riga vuota: fa ripetere
         # all'adattatore l'ultimo comando, e potrebbe essere la cancellazione dei codici.
-        for baud in BAUDS:
-            self.serial.baudrate = baud
+        usb = any(p.device == self.port and "USB" in (p.hwid or "") for p in list_ports.comports())
+        for baud in BAUDS + (USB_BAUDS if usb else ()):
+            try:
+                self.serial.baudrate = baud
+            except (serial.SerialException, ValueError):
+                continue  # le piu' alte non le regge ogni chip
             for _ in range(2):
                 self.serial.reset_input_buffer()
                 self.write(b"ATE0\r")
@@ -254,7 +270,7 @@ def pick(services):
     for service, chars in by.items():
         n = next((c for c in chars if notifies(c)), None)
         w = next((c for c in chars if writes(c) and c is not n), None) or next((c for c in chars if writes(c)), None)
-        if service not in STANDARD and n and w:
+        if not skipped(service) and n and w:
             return n, w
     return None
 
@@ -280,9 +296,17 @@ class Ble:
             if not pair:
                 raise OSError("l'adattatore Bluetooth LE non ha un canale seriale conosciuto: " +
                               " ".join(f"{short(s.uuid)}[{','.join(short(x.uuid) for x in s.characteristics)}]" for s in c.services))
-            await c.start_notify(pair[0], lambda _, data: self.inbox.put(bytes(data)))
+            listen = lambda: c.start_notify(pair[0], lambda _, data: self.inbox.put(bytes(data)))
+            try:
+                await listen()
+            except Exception as first:  # OBDLink CX e WiCAN rispondono solo da accoppiati
+                try:
+                    await c.pair()
+                    await listen()
+                except Exception as e:
+                    raise OSError(f"l'adattatore Bluetooth LE va accoppiato nelle impostazioni di Windows ({first}; {e})") from None
             self.channel = pair[1]
-        Loop.run(job(), 45)
+        Loop.run(job(), 75)
 
     def read(self, wait):
         try:

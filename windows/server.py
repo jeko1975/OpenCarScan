@@ -1,4 +1,5 @@
 """Il server locale della finestra. Risponde solo a questo computer e solo a chi conosce la chiave."""
+import base64
 import json
 import os
 import re
@@ -16,6 +17,7 @@ import porte
 from elm import BY_ID, COMMON, EV_DID, TABLES
 from garage import Garage, years
 from obd import Log, Obd
+from storico import History
 from registra import FUEL, Recorder, csv, litres_per_hour, read, trip
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -33,7 +35,8 @@ class App:
         self.data.mkdir(parents=True, exist_ok=True)
         self.garage, self.log = Garage(data), Log(data)
         self.recorder = Recorder(data, self.garage, self.log)
-        self.obd = Obd(self.log, self.garage, recorder=self.recorder)
+        self.history = History(data, self.garage, self.log)
+        self.obd = Obd(self.log, self.garage, recorder=self.recorder, history=self.history)
         self.obd.limits = lambda: self.garage.prefs["alerts"]
         self.obd.alarm = lambda: self.garage.prefs["sound"] and winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
         self.connect()
@@ -53,8 +56,8 @@ class App:
         s = self.obd.wait(q.get("version"), 8)
         g = self.garage
         car = g.current
-        if car and s["odometer"] and g.prefs["adapter"]["key"] != "sim" and s["odometer"] > car["km"] + 1:
-            g.update(km=round(s["odometer"]))
+        if car and s["odometer"] and g.prefs["adapter"]["key"] != "sim" and (s["odometer"] > car["km"] + 1 or not car["kmRead"] and s["odometer"] >= car["km"] - 1):
+            g.update(km=round(s["odometer"]), kmAt=time.time(), kmRead=True)
             car = g.current
         psa = any(0 < p["did"] < EV_DID and p["id"] in (s["supported"] or []) for p in COMMON["pids"]) or s["device"] != "" and g.prefs["adapter"]["key"] != "sim" and g.psa()
         d = s["diag"] or {}
@@ -64,7 +67,7 @@ class App:
                     "psaCodes": [c for c in codes if psa and (c in codici.DTC["psa"] or c in codici.PSA)],
                     "car": car and car | {"makeShown": g.make(), "yearShown": g.year()}, "cars": [c | {"makeShown": g.make(c)} for c in g.prefs["cars"]],
                     "adapterKey": g.prefs["adapter"]["key"], "adapterName": g.prefs["adapter"]["name"], "style": g.prefs["style"], "temp": g.prefs["temp"],
-                    "recording": self.recorder.status} | {k: g.prefs[k] for k in ("units", "record", "alerts", "sound", "chart")}
+                    "recording": self.recorder.status, "past": self.history.past(g.prefs["adapter"]["key"] == "sim")} | {k: g.prefs[k] for k in ("units", "record", "alerts", "sound", "chart", "faultHistory", "batteryHistory")}
 
     def changed(self):
         self.obd.publish()
@@ -98,7 +101,7 @@ class App:
             self.garage.save(temp=q["temp"])
         if q.get("units") in ("auto", "metric", "imperial"):
             self.garage.save(units=q["units"])
-        self.garage.save(**{k: q[k] for k in ("record", "sound") if isinstance(q.get(k), bool)})
+        self.garage.save(**{k: q[k] for k in ("record", "sound", "faultHistory", "batteryHistory") if isinstance(q.get(k), bool)})
         if isinstance(q.get("alerts"), dict):
             number = lambda x: float(x) if isinstance(x, (int, float)) else None
             self.garage.save(alerts={i: [number(v[0]), number(v[1])] for i, v in q["alerts"].items() if i in BY_ID and len(v) == 2})
@@ -112,7 +115,7 @@ class App:
             what["model"] = ""  # marca nuova: il modello di prima non vale piu'
         if q.get("fuel") in ("", *FUEL):
             what["fuel"] = q["fuel"]
-        what |= {k: max(0, float(q[k] or 0)) for k in ("cc", "price", "km") if k in q}
+        what |= {k: max(0, float(q[k] or 0)) for k in ("cc", "price", "km") if k in q} | ({"kmAt": time.time(), "kmRead": False} if "km" in q else {})
         if isinstance(q.get("upkeep"), list):
             what["upkeep"] = [{"name": str(u.get("name") or "")[:60], "everyKm": max(0, float(u.get("everyKm") or 0)), "everyMonths": max(0, int(u.get("everyMonths") or 0)),
                                "lastKm": max(0, float(u.get("lastKm") or 0)), "lastDate": str(u.get("lastDate") or "")[:10]} for u in q["upkeep"][:50]]
@@ -166,6 +169,8 @@ class App:
             self.garage.add()
         elif q["do"] == "remove":
             self.garage.remove(q["id"])
+            for what in ("faults", "battery"):
+                self.history.forget(what, q["id"])
         elif q["do"] == "switch" and self.garage.switch(q["id"]):
             self.connect()
         return self.changed()
@@ -193,8 +198,25 @@ class App:
             self.window.full()
         return {}
 
+    def api_history(self, _):
+        """Gli storici dell'auto in uso (o del simulatore), coi nomi dei codici: per le loro pagine e per il rapporto."""
+        g = self.garage
+        sim = g.prefs["adapter"]["key"] == "sim"
+        h, make = self.history.show(sim), "" if sim else g.make()
+        psa = not sim and g.psa() or any("maker" in r["kinds"] for r in h["log"]["faults"].values())
+        return h | {"sim": sim, "psa": psa, "make": make, "year": 0 if sim else g.year(), "car": None if sim else g.current, "names": {c: codici.describe(c, self.lang, psa, make) for c in h["log"]["faults"]}}
+
+    def api_history_clear(self, q):
+        self.history.forget({"faults": "faults", "battery": "battery"}[q["what"]], self.history.key(self.garage.prefs["adapter"]["key"] == "sim"))
+        return self.changed()
+
     def api_report(self, q):
-        return {"file": self.window.save("OpenCarScan.txt", str(q["text"])[:500_000]) if self.window else ""}
+        """Il rapporto fatto dalla pagina: il PDF (in base64) o il testo di tutti i valori."""
+        pdf = base64.b64decode(q["pdf"], validate=True) if "pdf" in q else None
+        if pdf is not None and not pdf.startswith(b"%PDF-"):
+            raise ValueError("non e' un PDF")
+        name = time.strftime("OpenCarScan-%Y-%m-%d") + (".pdf" if pdf else ".txt")
+        return {"file": self.window.save(name, pdf or str(q["text"])[:500_000]) if self.window else ""}
 
 
 class Server(ThreadingHTTPServer):

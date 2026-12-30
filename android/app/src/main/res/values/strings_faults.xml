@@ -38,7 +38,7 @@
     <string name="fh_freeze_read">Values read on %1$s</string>
     <string name="fh_search">Search the code on the web</string>
     <string name="fh_how">How to read it</string>
-    <string name="fh_how_text">Dates are those of the app\'s readings, not of the fault: the app only knows what it reads while it is connected.\n\n\"Appeared\" means an earlier full reading did not have the code. \"First seen\" means there was no such reading, so it may be older.\n\nA code counts as gone only after a full, successful reading of the same type, answered by the computer that had given it. A failed or incomplete reading removes nothing.\n\nThe history holds codes, dates and engine values, not the VIN or the number plate. It stays on this phone and goes into the backup file only if you tick it.</string>
+    <string name="fh_how_text">Dates are those of the app\'s readings, not of the fault: the app only knows what it reads while it is connected.\n\n\"Appeared\" means an earlier full reading did not have the code. \"First seen\" means there was no such reading, so it may be older.\n\nA code counts as gone only after a full, successful reading of the same type, answered by the computer that had given it. A failed or incomplete reading removes nothing.\n\nThe history holds codes, dates and engine values, not the VIN or the number plate. It stays on this phone.</string>
     <string name="fh_keep_on">At every reading of the codes, for each car in the garage</string>
     <string name="fh_keep_off">Off: new readings are not added</string>
     <string name="fh_clear_ask">Delete this car\'s whole fault history? It cannot be recovered. The codes in the car are not touched.</string>

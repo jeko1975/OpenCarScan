@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Batteria nel tempo (obd/BatteryHistory.kt, BatteryHistoryActivity.kt). -->
+<resources>
+    <string name="hist_sim">Datos del simulador: separados de los del coche</string>
+    <string name="bat_title">Batería en el tiempo</string>
+    <string name="bat_row">Tensión en reposo y en carga, día a día</string>
+    <string name="bat_rest">En reposo</string>
+    <string name="bat_charge">En carga</string>
+    <string name="bat_src_ecu">Tensión vista por la centralita</string>
+    <string name="bat_src_adapter">Tensión medida por el adaptador OBD, en pasos de 0,1 V</string>
+    <string name="bat_empty">Aún no hay medidas. Llegan solas cuando el coche está conectado al adaptador OBD.</string>
+    <string name="bat_trend">Tendencia</string>
+    <string name="bat_drop">La tensión en reposo baja desde hace %1$d días: %2$s V menos, en %3$d días medidos</string>
+    <string name="bat_drop_note">Por sí solo no significa que haya que cambiar la batería: también la bajan el frío, las paradas largas, los viajes cortos y las luces encendidas. Si continúa, conviene revisarla.</string>
+    <string name="bat_stable">Sin una bajada clara de la tensión en reposo en los últimos %1$d días</string>
+    <string name="bat_few">Aún no hay suficientes medidas en reposo: hacen falta al menos %1$d días medidos en una semana o más, por ahora %2$d</string>
+    <string name="bat_old">La última medida en reposo tiene más de %1$d días: no dice cómo está ahora</string>
+    <string name="bat_hybrid">Con el motor parado la tensión ya es la de carga, como en los híbridos o con un cargador: así no se puede leer la de reposo</string>
+    <string name="bat_starts">Arranques</string>
+    <string name="bat_rest_v">En reposo %1$s V tras %2$s de parada</string>
+    <string name="bat_rest_short">Motor parado %1$s V, tras solo %2$s: no cuenta como reposo</string>
+    <string name="bat_rest_unknown">Motor parado %1$s V, parada desconocida: no cuenta como reposo</string>
+    <string name="bat_rest_missing">En reposo: no medida</string>
+    <string name="bat_rest_charging">Con el motor parado ya estaba en carga</string>
+    <string name="bat_low_v">%1$s V vistos al arrancar: el mínimo real puede ser menor</string>
+    <string name="bat_charge_v">En carga %1$s V</string>
+    <string name="bat_charge_missing">En carga: no medida</string>
+    <string name="bat_how">Cómo se mide</string>
+    <string name="bat_how_text">En reposo: con el motor parado, antes de arrancar, al menos 4 horas después de la última vez que la app vio el motor en marcha. Solo se lee si el teléfono se conecta al adaptador antes del arranque; si llega después, ese día falta.\n\nAl arrancar: la caída dura menos de un segundo y hay más o menos una lectura por segundo, así que el mínimo real no se puede medir. Si una lectura cae dentro, está en los arranques, no en el gráfico.\n\nEn carga: valor central de las lecturas con el motor en marcha. Muchos coches recientes la cambian solos durante el viaje.\n\nLa tensión de la centralita depende también de luces y accesorios encendidos. El historial se queda en este teléfono y no entra en el archivo de configuración.</string>
+    <string name="bat_keep">Guardar el historial</string>
+    <string name="bat_keep_on">En cada arranque, para cada coche del garaje</string>
+    <string name="bat_keep_off">Apagado: no se añaden medidas nuevas</string>
+    <string name="bat_clear">Borrar el historial de este coche</string>
+    <string name="bat_clear_ask">¿Borrar todas las medidas de la batería de este coche? No se pueden recuperar.</string>
+    <string name="hist_all">Todo</string>
+    <string name="hist_days">%1$d días</string>
+    <string name="hist_dur_min">%1$d min</string>
+    <string name="hist_dur_h">%1$d h %2$02d min</string>
+    <string name="hist_dur_d">%1$d d %2$d h</string>
+    <string name="km_title">Kilometraje</string>
+    <string name="km_from_car">%1$s, leídos del coche el %2$s</string>
+    <string name="km_by_hand">%1$s, escritos a mano el %2$s</string>
+</resources>

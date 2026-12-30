@@ -33,6 +33,9 @@ object Garage {
         val price: Double = 0.0,
         /** Contachilometri: letto dall'auto quando lo da', se no scritto. */
         val km: Double = 0.0,
+        /** Quando (0 = non si sa) e se li ha detti l'auto. */
+        val kmAt: Long = 0,
+        val kmRead: Boolean = false,
         val upkeep: List<Upkeep> = emptyList(),
     ) {
         /** Nome da mostrare: quello dato, se no marca e modello. */
@@ -46,12 +49,12 @@ object Garage {
 
         fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("make", make).put("model", model)
             .put("year", year).put("vin", vin).put("obd", obdSource).put("obdName", obdName)
-            .put("fuel", fuel).put("cc", cc).put("price", price).put("km", km).put("upkeep", JSONArray().apply { upkeep.forEach { put(it.toJson()) } })
+            .put("fuel", fuel).put("cc", cc).put("price", price).put("km", km).put("kmAt", kmAt).put("kmRead", kmRead).put("upkeep", JSONArray().apply { upkeep.forEach { put(it.toJson()) } })
 
         companion object {
             fun fromJson(o: JSONObject) = Car(o.optString("id").ifEmpty { UUID.randomUUID().toString() }, o.optString("name"),
                 o.optString("make"), o.optString("model"), o.optInt("year"), o.optString("vin"), o.optString("obd"), o.optString("obdName"),
-                o.optString("fuel"), o.optDouble("cc", 0.0), o.optDouble("price", 0.0), o.optDouble("km", 0.0),
+                o.optString("fuel"), o.optDouble("cc", 0.0), o.optDouble("price", 0.0), o.optDouble("km", 0.0), o.optLong("kmAt"), o.optBoolean("kmRead"),
                 o.optJSONArray("upkeep")?.let { a -> List(a.length()) { Upkeep.fromJson(a.getJSONObject(it)) } }.orEmpty())
         }
     }
@@ -69,6 +72,8 @@ object Garage {
     private fun save(context: Context, cars: List<Car>, current: String?) = prefs(context).edit()
         .putString(KEY_CARS, JSONArray().apply { cars.forEach { put(it.toJson()) } }.toString()).putString(KEY_CURRENT, current).apply()
 
+    fun get(context: Context, id: String): Car? = cars(context).firstOrNull { it.id == id }
+
     fun current(context: Context): Car? {
         val all = cars(context)
         val id = prefs(context).getString(KEY_CURRENT, null)
@@ -85,6 +90,8 @@ object Garage {
     fun remove(context: Context, id: String) {
         val list = cars(context).filter { it.id != id }
         save(context, list, current(context)?.id.takeIf { it != id } ?: list.firstOrNull()?.id)
+        dev.opencarscan.obd.BatteryHistory.clear(context, id, sim = false)
+        dev.opencarscan.obd.FaultHistory.clear(context, id, sim = false)
         Diag.log("Auto tolta, ne restano ${list.size}")
     }
 

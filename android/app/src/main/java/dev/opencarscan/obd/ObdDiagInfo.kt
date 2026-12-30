@@ -11,6 +11,11 @@ import java.util.Locale
 object FreezePid {
     val ALL: List<ObdPid> = ObdPid.entries.filter { it.did == 0 }
     val PIDS: Set<Int> = ALL.map { it.request }.toSet()
+
+    /** Nome e valore ("87 km/h") di quello che si sa leggere in [values]. */
+    fun rows(values: Map<Int, List<Int>>): List<Pair<String, String>> = ALL.mapNotNull { p ->
+        values[p.request]?.let { p.value(it.toIntArray()) }?.let { p.label to p.text(it * ObdScales(values).of(p)) }
+    }
 }
 
 /**

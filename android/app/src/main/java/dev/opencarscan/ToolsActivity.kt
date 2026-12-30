@@ -32,6 +32,7 @@ import dev.opencarscan.obd.Obd
 import dev.opencarscan.obd.ObdAlerts
 import dev.opencarscan.obd.ObdPicker
 import dev.opencarscan.obd.ObdPid
+import dev.opencarscan.obd.ObdHistory
 import dev.opencarscan.obd.ObdUi
 import dev.opencarscan.obd.RecFile
 import dev.opencarscan.obd.Recent
@@ -155,6 +156,9 @@ class ToolsActivity : Activity() {
     private fun menu() {
         val s = PhoneUi.section(this, null)
         fun item(icon: Int, color: Int, title: Int, sub: String, go: () -> Unit) = PhoneUi.row(s, icon, color, getString(title), sub, onClick = go)
+        item(R.drawable.ic_list, PhoneUi.BLUE, R.string.rp_title, getString(R.string.rp_row)) { ReportActivity.open(this, ObdHistory.carKey(this, ObdHistory.simulated(this)), ObdHistory.simulated(this)) }
+        item(R.drawable.ic_event, PhoneUi.AMBER, R.string.fh_title, getString(R.string.fh_row)) { FaultHistoryActivity.open(this) }
+        item(R.drawable.ic_battery, PhoneUi.GREEN, R.string.bat_title, getString(R.string.bat_row)) { startActivity(Intent(this, BatteryHistoryActivity::class.java)) }
         val trips = item(R.drawable.ic_car, PhoneUi.GREEN, R.string.rec_title, getString(R.string.rec_hint)) { open(Page.TRIPS) }
         item(R.drawable.ic_chart, PhoneUi.BLUE, R.string.chart_title, ObdPid.entries.filter { it in chosen() }.joinToString(", ") { it.label }) { open(Page.CHART) }
         item(R.drawable.ic_obd, PhoneUi.CORAL, R.string.alerts_title, getString(R.string.alerts_hint)) { open(Page.ALERTS) }
@@ -423,7 +427,7 @@ class ToolsActivity : Activity() {
         val s = PhoneUi.section(this, null)
         val title = getString(R.string.upkeep_km, unit)
         PhoneUi.row(s, R.drawable.ic_speed, PhoneUi.BLUE, title, shown(car?.km ?: 0.0).ifEmpty { "--" }) {
-            Forms.ask(this, title, listOf(Forms.Field(title, shown(car?.km ?: 0.0), Forms.NUMBER))) { v -> save { it.copy(km = (Forms.number(v!![0]) ?: 0.0) * k) } }
+            Forms.ask(this, title, listOf(Forms.Field(title, shown(car?.km ?: 0.0), Forms.NUMBER))) { v -> save { it.copy(km = (Forms.number(v!![0]) ?: 0.0) * k, kmAt = System.currentTimeMillis(), kmRead = false) } }
         }
         car?.upkeep?.forEachIndexed { i, u ->
             val d = u.due(car.km)

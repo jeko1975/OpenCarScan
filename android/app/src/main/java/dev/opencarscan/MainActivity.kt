@@ -354,7 +354,7 @@ class MainActivity : Activity() {
         val speed = s.values[ObdPid.SPEED.pid] ?: 0.0
         return if (speed >= 5 && litres > 0) Units.use(litres / speed * 100) else ObdPid.FUEL_RATE.text(litres)
     }
-    private val diag by lazy { ObdDiagView(this) { ObdUi.searchCode(this, it) } }
+    private val diag by lazy { ObdDiagView(this, onHistory = { FaultHistoryActivity.open(this) }) { ObdUi.searchCode(this, it) } }
     private val scrolls = mutableListOf<ScrollView>()
 
     private fun fillDetails(s: Obd.State) {

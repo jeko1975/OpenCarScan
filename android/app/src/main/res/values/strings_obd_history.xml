@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Battery over time (obd/BatteryHistory.kt, BatteryHistoryActivity.kt). -->
+<resources>
+    <string name="hist_sim">Simulator data: kept apart, never mixed with the car\'s</string>
+    <string name="bat_title">Battery over time</string>
+    <string name="bat_row">Resting and charging voltage, day by day</string>
+    <string name="bat_rest">At rest</string>
+    <string name="bat_charge">Charging</string>
+    <string name="bat_src_ecu">Voltage seen by the control unit</string>
+    <string name="bat_src_adapter">Voltage measured by the OBD adapter, in 0.1 V steps</string>
+    <string name="bat_empty">No readings yet. They arrive on their own when the car is connected to the OBD adapter.</string>
+    <string name="bat_trend">Trend</string>
+    <string name="bat_drop">The resting voltage has been falling for %1$d days: %2$s V lower, over %3$d measured days</string>
+    <string name="bat_drop_note">On its own this does not mean the battery needs replacing: cold, long stops, short trips and lights left on lower it too. If it goes on, have it checked.</string>
+    <string name="bat_stable">No clear drop in the resting voltage over the last %1$d days</string>
+    <string name="bat_few">Not enough resting readings yet: at least %1$d measured days over a week or more are needed, so far %2$d</string>
+    <string name="bat_old">The last resting reading is more than %1$d days old: it says nothing about today</string>
+    <string name="bat_hybrid">With the engine off the voltage is already at charging level, as on hybrids or with a charger: the resting voltage cannot be read</string>
+    <string name="bat_starts">Engine starts</string>
+    <string name="bat_rest_v">At rest %1$s V after %2$s parked</string>
+    <string name="bat_rest_short">Engine off %1$s V, after only %2$s: not counted as rest</string>
+    <string name="bat_rest_unknown">Engine off %1$s V, time parked unknown: not counted as rest</string>
+    <string name="bat_rest_missing">At rest: not measured</string>
+    <string name="bat_rest_charging">Already charging with the engine off</string>
+    <string name="bat_low_v">%1$s V seen while starting: the true minimum may be lower</string>
+    <string name="bat_charge_v">Charging %1$s V</string>
+    <string name="bat_charge_missing">Charging: not measured</string>
+    <string name="bat_how">How it is measured</string>
+    <string name="bat_how_text">At rest: engine off, before starting it, at least 4 hours after the app last saw the engine running. It can only be read if the phone connects to the adapter before the start; if it connects later, that day is missing.\n\nWhile starting: the dip lasts less than a second and there is about one reading per second, so the true minimum cannot be measured. If a reading happens to fall inside it, you find it in the list of starts, not in the chart.\n\nCharging: middle value of the readings with the engine running. Many recent cars change it on their own while driving.\n\nThe control unit\'s voltage also depends on lights and accessories. The history stays on this phone and is not part of the configuration file.</string>
+    <string name="bat_keep">Keep the history</string>
+    <string name="bat_keep_on">At every start, for each car in the garage</string>
+    <string name="bat_keep_off">Off: no new readings are added</string>
+    <string name="bat_clear">Delete this car\'s history</string>
+    <string name="bat_clear_ask">Delete all battery readings of this car? They cannot be recovered.</string>
+    <string name="hist_all">All</string>
+    <string name="hist_days">%1$d days</string>
+    <string name="hist_dur_min">%1$d min</string>
+    <string name="hist_dur_h">%1$d h %2$02d min</string>
+    <string name="hist_dur_d">%1$d d %2$d h</string>
+    <string name="km_title">Mileage</string>
+    <string name="km_from_car">%1$s, read from the car on %2$s</string>
+    <string name="km_by_hand">%1$s, entered by hand on %2$s</string>
+</resources>

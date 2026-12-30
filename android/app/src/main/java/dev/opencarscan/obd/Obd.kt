@@ -98,6 +98,8 @@ object Obd {
     var state = State()
         private set
 
+    /** Auto riconosciuta dal telaio in questo collegamento: cambiare auto nel garage non le da' i guasti di questa. */
+    private var linkCar = ""
     /** Adattatore che a piu' valori insieme non ha risposto: con lui uno per volta. */
     private var apart = ""
     private const val GRACE_MS = 30_000L
@@ -386,6 +388,8 @@ object Obd {
                 }
                 Diag.log("OBD: collegato a $name (${elm.version}, protocollo ${elm.protocol}), PID: " +
                     supported.sorted().joinToString(" ") { "%02X".format(it) })
+                linkCar = ""
+                FaultHistory.onLink()
                 readVin(context, elm, source)
                 val fuelType = if (ObdPid.FUEL_TYPE in supported) try { elm.readByte(ObdPid.FUEL_TYPE) } catch (e: java.io.IOException) { null } else null
                 if (fuelType != null) Diag.log("OBD: tipo di carburante dell'auto $fuelType")
@@ -679,6 +683,7 @@ object Obd {
         cellsRequested = false
         if (found.size < MIN_CELLS) found = emptyMap()
         Diag.log("OBD: celle: ${found.size}" + if (found.isEmpty()) "" else ", da %.3f a %.3f V".format(java.util.Locale.ROOT, found.values.min(), found.values.max()))
+        if (found.isNotEmpty()) history { c, car, sim -> FaultHistory.onEv(c, car, sim, state.values, found) }
         return state.copy(cells = CellScan(false, found, System.currentTimeMillis()))
     }
 
@@ -807,6 +812,7 @@ object Obd {
             Diag.log("OBD: telaio letto: costruttore ${d?.make ?: vin.take(3)}, paese ${d?.country ?: "?"}, anno ${d?.year ?: "?"}")
         }
         dev.opencarscan.Garage.onVinRead(context, vin, source)
+        if (source.kind != ObdSource.Kind.SIMULATOR) linkCar = dev.opencarscan.Garage.current(context)?.id.orEmpty()
     }
 
     /**
@@ -831,6 +837,7 @@ object Obd {
             false
         }
         Diag.log(if (ok) "OBD: codici cancellati" else "OBD: l'auto non ha accettato la cancellazione")
+        if (ok) history { c, car, sim -> FaultHistory.onClear(c, car, sim) }
         // I controlli sulle emissioni sono ripartiti da zero: chi li mostrava li rivuole aggiornati.
         val again = state.diag?.sinceClear != null
         if (again) diagRequested = true
@@ -858,6 +865,12 @@ object Obd {
             stored.outcome == Outcome.OK -> stored.codes.map { it.code }.distinct()
             stored.outcome == Outcome.NO_ANSWER && status?.second == 0 -> emptyList()
             else -> null
+        }
+        // Lo storico vuole le letture come sono andate, non i codici tenuti da quella prima.
+        val silent = stored.outcome == Outcome.NO_ANSWER && status?.second == 0
+        history { c, car, sim ->
+            FaultHistory.onRead(c, car, sim, listOfNotNull(FaultKind.STORED to if (silent) CodeList(Outcome.OK) else stored,
+                maker?.let { FaultKind.MAKER to it }).toMap(), status?.second)
         }
         // Una lettura PSA andata male non fa sparire i codici di prima: tornerebbero come nuovi, con un altro avviso.
         val known = (if (maker?.outcome == Outcome.FAILED) state.diag?.maker else maker)?.codes.orEmpty().map { it.code }
@@ -928,6 +941,11 @@ object Obd {
                 "dati del guasto ${freeze.outcome} ${freeze.frames.joinToString(" ") { "${it.code} (${it.values.size} valori)" }}, " +
                 "controlli ${clear.outcome} ${clear.ecus.joinToString(" | ") { e -> "${if (e.diesel) "diesel" else "benzina"} ${e.done.count { it.value }}/${e.done.size}" }}, " +
                 "nel viaggio ${trip.outcome}")
+            history { c, car, sim ->
+                FaultHistory.onRead(c, car, sim, mapOf(FaultKind.PENDING to pending, FaultKind.PERMANENT to permanent))
+                FaultHistory.onDiagnosis(c, car, sim, freeze, clear, trip)
+                FaultHistory.onEv(c, car, sim, state.values, emptyMap())
+            }
             publish(gen, state.copy(diagReading = false))
         }
         if (testsRequested) {
@@ -941,6 +959,14 @@ object Obd {
         return state
     }
 
+    /** Storico dei guasti dell'auto collegata; il simulatore ha il suo. */
+    private fun history(block: (android.content.Context, String, Boolean) -> Unit) {
+        val context = ObdApp.instance
+        val sim = sourceKey == ObdSource(ObdSource.Kind.SIMULATOR).key
+        val car = linkCar.takeIf { !sim && it.isNotEmpty() && dev.opencarscan.Garage.get(context, it) != null } ?: ObdHistory.carKey(context, sim)
+        block(context, car, sim)
+    }
+
     private fun text(c: CodeList): String =
         if (c.outcome == Outcome.OK) c.codes.joinToString(" ") { it.code }.ifEmpty { "nessuno" } else c.outcome.name
 
@@ -952,6 +978,7 @@ object Obd {
     private fun publish(s: State) {
         val old = state
         state = s
+        ObdHistory.onState(s)
         if (old.status != s.status && s.status != Status.CONNECTED) Diag.log("OBD: stato ${s.status}${if (s.device.isNotEmpty()) " (${s.device})" else ""}")
         val copy = synchronized(listeners) { listeners.toList() }
         main.post { copy.forEach { runCatching { it() }.onFailure { e -> Diag.error("scheda OBD", e) } } }

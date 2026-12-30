@@ -25,7 +25,7 @@ class ObdApp : Application() {
         if (km == odometer) return
         odometer = km
         val car = Garage.current(this) ?: return
-        if (km != null && s.source != dev.opencarscan.obd.Recorder.SIM && km > car.km + 1) Garage.put(this, car.copy(km = km))
+        if (km != null && s.source != dev.opencarscan.obd.Recorder.SIM && (km > car.km + 1 || km >= car.km - 1 && !car.kmRead)) Garage.put(this, car.copy(km = km, kmAt = System.currentTimeMillis(), kmRead = true))
     }
 
     companion object {

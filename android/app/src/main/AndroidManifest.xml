@@ -57,6 +57,10 @@
             android:label="@string/tools_title"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity android:name=".ReportActivity" android:exported="false" />
+        <activity android:name=".FaultHistoryActivity" android:exported="false" />
+        <activity android:name=".BatteryHistoryActivity" android:exported="false" />
+
         <service android:name=".RecordService" android:exported="false" android:foregroundServiceType="connectedDevice" />
 
         <service android:name=".car.CarService" android:exported="true">

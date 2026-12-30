@@ -1,5 +1,5 @@
 {
- "version": "0.4.3",
+ "version": "0.5.0",
  "texts": {
   "en": {
    "app_hint_choose": "No adapter chosen. Click here to choose one or to try the simulator.",

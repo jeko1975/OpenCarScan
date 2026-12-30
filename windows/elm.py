@@ -37,7 +37,7 @@ PSA_MAKES = ("peugeot", "citroën", "citroen", "ds", "opel", "vauxhall")
 
 # ---- comandi ammessi ----
 PROTOCOLS = "687954321"  # CAN a 500 e 250 kbit, poi KWP, ISO 9141 e J1850
-AT = {"ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATH1", "ATSP0", "ATDPN", "ATRV", "ATSH6A8", "ATCRA688", "ATSH7DF", "ATAR", "ATCRA",
+AT = {"ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATH1", "ATSP0", "ATDPN", "ATDP", "ATRV", "ATSH6A8", "ATCRA688", "ATSH7DF", "ATAR", "ATCRA",
       "ATFCSH6A8", "ATFCSD30000A", "ATFCSM1", "ATFCSM0"} | {"ATTP" + p for p in PROTOCOLS}
 # Quelle che si possono scrivere a mano nel terminale: solo letture, e niente che cambi le impostazioni dell'adattatore.
 TERMINAL = {"ATRV", "ATDPN"}
@@ -101,6 +101,8 @@ def value(p, data):
         data = data[at:at + p["bytes"]]
     elif all(b == 0xFF for b in data):
         return None
+    if p["pid"] & 0xFF == 0x83 and all(b == 0xFF for b in data):  # NOx: sonda ancora fredda
+        return None
     v = number(data, p["signed"]) * p["scale"] + p["offset"]
     return v if "range" not in p or p["range"][0] <= v <= p["range"][1] else None
 
@@ -127,7 +129,8 @@ def refusal(mode, b):
     """7F <mode> <motivo>: 78 = «aspetta»; 10-12, 31, 7E e 7F = non previsto."""
     if len(b) < 3 or b[0] != 0x7F or b[1] != mode:
         return None
-    return "no" if b[2] in (0x10, 0x11, 0x12, 0x31, 0x7E, 0x7F) else "wait" if b[2] == 0x78 else "other"
+    # A una centralina sola anche 13, 14, 33 e 80: c'e', ma cosi' non risponde (accesso protetto). Il 22 (condizioni) e' passeggero.
+    return "no" if b[2] in (0x10, 0x11, 0x12, 0x31, 0x7E, 0x7F) or mode >= 0x19 and b[2] in (0x13, 0x14, 0x33, 0x80) else "wait" if b[2] == 0x78 else "other"
 
 
 def reply(messages, garbled, refused, no_data, can):
@@ -331,12 +334,26 @@ def psa_verified(coolant, rpm, psa_coolant, psa_rpm):
     return bool(psa_rpm) and len(psa_rpm) == 2 and rpm is not None and rpm > 300 and abs(number(psa_rpm) - rpm) <= 250
 
 
+# Da provare se l'auto dice di non avere nessun valore.
+USUAL = (0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0x2F, 0x42, 0x46)
+
+
+def protocol_by_name(name):
+    """Da "AUTO,ISO15765-4(CAN11/500)" al numero; None se non si riconosce."""
+    if "15765" in name:
+        return next((n for t, n in (("29/250", "9"), ("11/250", "8"), ("29/500", "7"), ("11/500", "6")) if t in name), None)
+    if "14230" in name:
+        return "5" if "FAST" in name else "4"
+    return next((n for t, n in (("PWM", "1"), ("VPW", "2"), ("9141", "3")) if t in name), None)
+
+
 class Elm:
     """[port]: open(), close(), read(attesa) -> byte arrivati (b"" se niente), write(byte); OSError se il canale cade."""
 
     def __init__(self, port):
         self.port, self.version, self.protocol = port, "", ""
         self.headers = self.headers_refused = self.volts_refused = self.psa_address = False
+        self.protocol_unknown = False  # senza sapere se e' CAN i codici non si leggono: a indovinare se ne inventano
         self.target = None  # le richieste vanno (o forse vanno) solo a questa centralina
         self.shared = -1, [], set()
 
@@ -345,14 +362,38 @@ class Elm:
         return self.protocol[-1:] in tuple("6789ABC")
 
     def init(self):
+        self._settle()
         reset = self.send("ATZ", 4)
         self.version = next((l for l in reset if "ELM" in l), reset[-1] if reset else "")
-        for cmd in ("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"):
+        # Senza OK la risposta era di un comando prima (un saluto arrivato tardi): le altre sarebbero tutte spostate di uno.
+        for _ in range(3):
+            if any("OK" in l for l in self.send("ATE0", 2)):
+                break
+            self._settle()
+        for cmd in ("ATL0", "ATS0", "ATH0", "ATSP0"):
             self.send(cmd, 2)
+
+    def _settle(self):
+        """Butta quello che l'adattatore manda da se' appena collegato (certi Wi-Fi e Bluetooth salutano), fino al prompt o a 0,3 s."""
+        end = time.monotonic() + 0.3
+        while (left := end - time.monotonic()) > 0:
+            if b">" in self.port.read(left):
+                return
+
+    def _find_protocol(self):
+        """Il numero del protocollo; certi cloni non lo sanno (ATDPN: "0" o "?"), ma il nome si'."""
+        def ask(cmd):
+            try:
+                return self.send(cmd, 2)
+            except OSError:
+                return []
+        found = next((l for l in ask("ATDPN") if re.fullmatch("A?[1-9A-C]", l)), "") or next(filter(None, map(protocol_by_name, ask("ATDP"))), "")
+        self.protocol_unknown = not found
+        return found
 
     def supported(self):
         """PID che l'auto dice di avere. La prima richiesta fa partire la ricerca del protocollo; vuoto se l'auto non risponde."""
-        out = set()
+        out, empty = set(), False
         for base in range(0, 0xC0, 0x20):
             if base and base not in out:
                 break
@@ -360,17 +401,17 @@ class Elm:
             if not data:
                 break
             for b in data:
+                empty |= not base and len(b) >= 4
                 out |= bitmap(base, b)
-        if out:
-            try:
-                self.protocol = (self.send("ATDPN", 2) or [""])[0]
-            except OSError:
-                self.protocol = ""
+        if out or empty:
+            self.protocol = self._find_protocol()
+        if empty and not out:  # certe auto rispondono con l'elenco vuoto ma i valori li danno: si provano i soliti
+            out = {p for p in USUAL if any(self.mode01(p, 2))}
         for request, some in SHARED.items():  # di ognuno solo i sensori che l'auto ha
             if request in out:
-                data = next(iter(self.mode01(request, 2)), None) if any("bit" in p for p in some) else None
+                data = self.mode01(request, 2) if any("bit" in p for p in some) else []
                 for p in some:
-                    good = "bit" not in p or data is not None and present(p, data)
+                    good = "bit" not in p or any(present(p, b) for b in data)
                     out = out | {p["pid"]} if good else out - {p["pid"]}
         return out
 
@@ -384,6 +425,8 @@ class Elm:
             except NoCar:
                 continue
             if found:
+                if self.protocol_unknown:
+                    self.protocol, self.protocol_unknown = p, False
                 return found
         self.send("ATSP0", 2)
         return set()
@@ -460,9 +503,14 @@ class Elm:
             self.headers = False
 
     def request(self, mode, cmd):
-        lines = self.send(cmd, 5)
-        if any(l.startswith("UNABLETOCONNECT") for l in lines):
-            raise NoCar("l'auto non risponde")
+        wait = f"7F{mode:02X}78"
+        for _ in range(3):
+            lines = self.send(cmd, 5)
+            if any(l.startswith("UNABLETOCONNECT") for l in lines):
+                raise NoCar("l'auto non risponde")
+            # Solo «aspetta» e poi piu' niente: l'adattatore ha smesso di ascoltare, si richiede.
+            if not any(wait in l for l in lines) or any(wait not in l and not l.startswith("NODATA") for l in lines):
+                break
         kind = {"7": "CAN29", "9": "CAN29"}.get(self.protocol[-1:], "CAN11" if self.is_can else "BUS")
         # Intestazioni accese ma non stampate: un clone che dice OK a tutto.
         if self.headers and any(has_header(l, kind) or l.startswith("NODATA") for l in lines):
@@ -471,6 +519,8 @@ class Elm:
 
     def codes(self, mode):
         """3 memorizzati, 7 in attesa, 10 permanenti (solo CAN)."""
+        if self.protocol_unknown:
+            return code_list(FAILED)
         if mode == 10 and not self.is_can:
             return code_list(UNSUPPORTED)
         return decode_codes(self.request(mode, f"{mode:02X}"), self.is_can)
@@ -545,14 +595,30 @@ class Elm:
         lines = self.send("0902", 5)
         if any(l.startswith(("NODATA", "UNABLETOCONNECT")) for l in lines):
             return None
+        # Piu' centraline insieme: senza sapere di chi e' ogni pezzo ne verrebbe un telaio inventato.
+        if sum("490201" in l for l in lines) > 1:
+            return self._vin_by_ecu()
         data = ""
         for l in lines:
             if not re.fullmatch(r"([0-9A-F]:)?[0-9A-F]+", l) or len(l) <= 3 and ":" not in l:
                 continue
             h = l.split(":")[-1]
             data += h[6:] if h.startswith("4902") else h
-        m = VIN.search("".join(chr(b) for b in hex_bytes(data) if 0x30 <= b <= 0x39 or 0x41 <= b <= 0x5A))
+        return self._vin_in(hex_bytes(data))
+
+    @staticmethod
+    def _vin_in(data):
+        m = VIN.search("".join(chr(b) for b in data if 0x30 <= b <= 0x39 or 0x41 <= b <= 0x5A))
         return m and m[0]
+
+    def _vin_by_ecu(self):
+        """Il telaio della prima centralina che lo da' intero. Fuori dal CAN sono cinque messaggi: senza intestazioni non si sa di chi."""
+        found = self.diagnosis(lambda: self.request(9, "0902")).messages
+        by = {}
+        for i, m in enumerate(found):
+            if self.is_can or m.ecu:
+                by.setdefault(i if self.is_can else m.ecu, []).extend(m.bytes[3:])
+        return next(filter(None, map(self._vin_in, by.values())), None)
 
     # ---- dati PSA ----
 
@@ -640,8 +706,12 @@ class Elm:
         wait = f"7F{cmd[:2]}78"
         for _ in range(3):
             lines = self.send(cmd, 5)
+            if f"7F{cmd[:2]}21" in lines:  # occupata
+                time.sleep(0.3)
+                continue
             if wait not in lines or any(l != wait and not l.startswith("NODATA") for l in lines):
                 break
+        self.answered = any(l.startswith("7F" + cmd[:2]) for l in lines)  # anche un rifiuto passeggero dice che c'e'
         return parse(int(cmd[:2], 16), lines, True)
 
     def _easy(self, a):
@@ -671,13 +741,13 @@ class Elm:
             r = self.ask(centraline.FAULTS)
             if not r.messages and not r.refused and r.outcome != FAILED:
                 return None
-            info = {}
+            info, there = {}, self.answered
             for did in centraline.INFO:
                 b = next((m.bytes for m in self.ask(f"22{did:04X}").messages if len(m.bytes) > 3 and number(m.bytes[1:3]) == did), None)
                 t = b and centraline.text(b[3:])
                 if t:
                     info[f"{did:04X}"] = t
-            if r.outcome == FAILED and not info and not self._easy(slot.address):  # un disturbo e nient'altro
+            if r.outcome == FAILED and not info and not there and not self._easy(slot.address):  # un disturbo e nient'altro
                 return None
             good = [m.bytes for m in r.messages if len(m.bytes) >= 3 and m.bytes[1] == 2]
             four = [b[i:i + 4] for b in good for i in range(3, len(b) - 3, 4)]
@@ -700,7 +770,9 @@ class Elm:
         lines = self.send(f"01{pid:02X}", timeout)
         if any(l.startswith("UNABLETOCONNECT") for l in lines):
             raise NoCar("l'auto non risponde")
-        return [hex_bytes(l[4:]) for l in lines + self.joined(lines) if l.startswith(prefix) and HEX.fullmatch(l)]
+        found = [hex_bytes(l[4:]) for l in lines + self.joined(lines) if l.startswith(prefix) and HEX.fullmatch(l)]
+        # Tutti FF e' «non disponibile»: se un'altra centralina ha il valore, vale quello.
+        return sorted(found, key=lambda b: len(b) > 0 and all(x == 0xFF for x in b))
 
     @staticmethod
     def joined(lines):
@@ -721,7 +793,14 @@ class Elm:
     def clear_codes(self):
         """Mode 04: l'unico comando che cambia qualcosa nell'auto. Lo chiama solo obd.py dopo la doppia conferma, ad auto ferma."""
         assert not self.headers
-        return any(l.startswith("44") for l in self._exchange("04", 5))
+        lines = self._exchange("04", 5)
+        done = any(l.startswith("44") for l in lines)
+        if not any(l.startswith("7F0478") for l in lines) and not (done and any(l.startswith("7F04") for l in lines)):
+            return done
+        # «Aspetta», o una conferma e un'altra rifiuta: il comando non si ripete, lo dicono i codici riletti.
+        time.sleep(1)
+        r = self.diagnosis(lambda: self.codes(3))
+        return r["outcome"] == OK and not r["partial"] and not r["codes"]
 
     def _exchange(self, cmd, timeout):
         echo = bare(cmd)

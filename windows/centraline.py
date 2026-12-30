@@ -41,9 +41,17 @@ def slot(text):
 
 
 ENGINE = [slot(f"{i:03X}" + {0x7E0: ":engine", 0x7E1: ":transmission"}.get(i, "")) for i in range(0x7E0, 0x7E8)]
-ALL11 = ENGINE + [slot(f"{i:03X}") for i in range(0x700, 0x7DF)]
+ALL11 = ENGINE + [slot(f"{i:03X}") for i in range(0x700, 0x7DF) if i != 0x740]  # la 740 delle MG puo' far suonare l'antifurto
 NAMES29 = {0x10: "engine", 0x18: "transmission", 0x28: "abs", 0x30: "steering", 0x40: "body", 0x58: "airbag", 0x60: "cluster", 0x98: "hvac"}
 ALL29 = [Slot(Address(f"18DA{i:02X}F1", f"18DAF1{i:02X}", ""), NAMES29.get(i, "")) for i in range(0x01, 0xF0)]
+
+
+def once(slots):
+    """Ogni indirizzo una volta sola: vale il primo, che ha il nome."""
+    out = {}
+    for s in slots:
+        out.setdefault(s.address, s)
+    return list(out.values())
 
 
 class Tables:
@@ -53,7 +61,7 @@ class Tables:
         for l in units:
             kind, a, b = l.split("|")
             if kind == "make":
-                self.makes |= dict.fromkeys(a.split(";"), [s for t in b.split(" ") for s in (ALL11 if t == "*" else [slot(t)])])
+                self.makes |= dict.fromkeys(a.split(";"), once(s for t in b.split(" ") for s in (ALL11 if t == "*" else [slot(t)])))
             else:
                 self.types |= {int(t, 16): b for t in a.split(" ")}
         for l in ev:
@@ -71,12 +79,15 @@ class Tables:
     def slots(self, make, protocol):
         """Quali centraline cercare; niente se l'auto non usa il CAN."""
         p, own = protocol[-1:], self.makes.get(make.strip().lower())
-        return own or ALL11 if p and p in "68" else [s for s in own or [] if wide(s.address)] + ALL29 if p and p in "79" else []
+        if p and p in "68":
+            return own or ALL11
+        # A 29 bit le marche con un elenco loro tengono spesso altre centraline a 11 (Nissan, Renault); con "*" sarebbero troppe.
+        return once([s for s in own or [] if wide(s.address) or len(own) < len(ALL11)] + ALL29) if p and p in "79" else []
 
     def car(self, make, model):
         """La tabella dell'auto, o None. Molti nomi (Kona, 500, Corsa) sono anche di auto a benzina: li' nessuno risponde."""
         a, b = make.strip().lower(), model.strip().lower()
-        return next((c for c in self.cars if a and b and any(m == a and matches(b, n) for m, n in c.names)), None)
+        return next((c for c in self.cars if a and b and any(m == a and matches(b, n) and (not HYBRID.search(b) or HYBRID.search(n)) for m, n in c.names)), None)
 
     def decode(self, f, data):
         """Il valore di [f] nei byte dopo servizio e DID; None se mancano byte o il numero non e' credibile."""
@@ -101,8 +112,10 @@ def matches(model, name):
     return re.search(r"(^|[^\w]|_)" + re.escape(name), model) is not None
 
 
+# Un'ibrida non ha la batteria dell'elettrica con lo stesso nome: le vale solo una tabella da ibrida.
+HYBRID = re.compile(r"[iy]brid|\bm?hev\b|phev|plug|\bgte\b|\bt[4-8]\b|\bem-i\b")
 SHARED = re.compile(r"(ioniq|kona|niro|golf|up!?|500|208|corsa|zs|xc40)( .*)?")
-ELECTRIC = re.compile(r"elet?[ckt]|(^|[\W\d_])e([\W\d_]|$)|\bb?ev\b|recharge|500e|ioniq [569]")
+ELECTRIC = re.compile(r"elet?[ckt]|(^|[\W\d_])e([\W\d_]|$)|\bb?ev\b|recharge|phev|plug|500e|ioniq [569]")
 
 
 def surely(model):

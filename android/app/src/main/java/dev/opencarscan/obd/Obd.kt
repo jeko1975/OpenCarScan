@@ -102,6 +102,7 @@ object Obd {
     /** Giri oltre i quali il motore non e' al minimo: niente cancellazione dei codici. */
     private const val CLEAR_MAX_RPM = 1100.0
     private const val WATCH_STEP_MS = 2000L
+    private const val ONE_BY_ONE_MS = 600_000L
     /** I valori lenti (temperature, sonde, contatori) a turno, pochi per giro: le auto recenti ne danno decine e le lancette aspetterebbero. */
     private const val SLOW_PER_ROUND = 3
     /** Senza lancette ce ne stanno di piu': fino a questo tempo dall'inizio del giro. */
@@ -152,6 +153,7 @@ object Obd {
     private var psaRefusedBy = ""
     /** Adattatore con cui neanche i protocolli uno per uno hanno trovato l'auto: non si riprova a ogni giro. */
     private var oneByOneFailed = ""
+    private var oneByOneAt = 0L
     /** Da qui in su l'alternatore carica: il motore gira. */
     private const val CHARGING_VOLTS = 13.2
 
@@ -336,13 +338,15 @@ object Obd {
                 val restVolts = elm.adapterVolts()
                 val restAt = SystemClock.elapsedRealtime()
                 publish(gen, State(Status.SEARCHING, device = name, adapter = elm.version))
-                var supported = try { elm.supportedPids() } catch (e: Elm327.NoCarException) { emptySet() }
-                if (supported.isEmpty() && (restVolts ?: 0.0) >= CHARGING_VOLTS && source.key != oneByOneFailed) {
-                    // Motore acceso e auto muta: la ricerca automatica di alcuni cloni sbaglia. Una volta sola per adattatore.
+                var silence: java.io.IOException? = null
+                var supported = try { elm.supportedPids() } catch (e: Elm327.NoCarException) { emptySet() } catch (e: java.io.IOException) { silence = e; emptySet() }
+                if (supported.isEmpty() && (restVolts ?: CHARGING_VOLTS) >= CHARGING_VOLTS && (source.key != oneByOneFailed || SystemClock.elapsedRealtime() - oneByOneAt > ONE_BY_ONE_MS)) {
+                    // Motore acceso e auto muta: la ricerca automatica di alcuni cloni sbaglia. E' lunga: ogni dieci minuti.
                     supported = elm.supportedPidsOneByOne()
                     Diag.log("OBD: protocolli provati uno per uno: ${if (supported.isEmpty()) "nessuno risponde" else elm.protocol}")
-                    if (supported.isEmpty()) oneByOneFailed = source.key
+                    if (supported.isEmpty()) { oneByOneFailed = source.key; oneByOneAt = SystemClock.elapsedRealtime() }
                 }
+                if (supported.isEmpty() && evNamed == null) silence?.let { throw it }
                 val evCar = evNamed.takeIf { evRefusedBy != source.key }
                 var ev = emptyMap<Int, Double>()
                 var evKm: Double? = null
@@ -440,7 +444,7 @@ object Obd {
                     // Quello che serve al consumo si legge a ogni giro, come le lancette.
                     // Lo stesso per i valori con un limite: un avviso non puo' aspettare il giro lento.
                     val guarded = ObdApp.orNull?.let { c -> ObdAlerts.limits(c).keys }.orEmpty()
-                    val burn = listOf(ObdPid.FUEL_RATE, ObdPid.MAF).firstOrNull { it.pid in supported }
+                    val burn = listOf(ObdPid.FUEL_RATE, ObdPid.FUEL_MASS, ObdPid.MAF).firstOrNull { it.pid in supported }
                     val (first, slow) = mine.partition { !wantsAll || it in ObdPid.FAST || it == burn || it in guarded || it in extraPids || it in step }
                     fun read(p: ObdPid) {
                         val v = elm.read(p)

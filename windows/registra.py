@@ -26,13 +26,15 @@ STEP = 15_000  # due letture piu' lontane di cosi' non si uniscono
 
 
 def litres_per_hour(v, fuel, cc):
-    """Dalla fonte migliore che c'e' in [v] (id -> valore): consumo dichiarato, flusso d'aria, pressione nel collettore con la cilindrata."""
+    """Dalla fonte migliore che c'e' in [v] (id -> valore): consumo dichiarato (litri o grammi), flusso d'aria, pressione nel collettore con la cilindrata."""
     rpm = v.get("RPM")
     if rpm is not None and rpm < 1:
         return 0.0
     if v.get("FUEL_RATE") is not None:
         return v["FUEL_RATE"]
     afr, density = FUEL.get(fuel) or FUEL["petrol"]
+    if v.get("FUEL_MASS") is not None:
+        return v["FUEL_MASS"] / density * 3600
     air = v.get("MAF")
     if air is None:
         if not cc or None in (rpm, v.get("MAP"), v.get("INTAKE")):
@@ -147,7 +149,7 @@ def trip(r, fuel="", cc=0):
             moving += dt
         else:
             still += dt
-    source = next((i for i in ("FUEL_RATE", "MAF", "MAP") if i in s), None)
+    source = next((i for i in ("FUEL_RATE", "FUEL_MASS", "MAF", "MAP") if i in s), None)
     litres = None
     if source:
         used = [i for i in ("RPM", "LAMBDA", "INTAKE", source) if i in s]

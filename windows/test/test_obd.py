@@ -105,6 +105,68 @@ class Protocol(unittest.TestCase):
         self.assertEqual(VIN, saying("49 02 01 00 00 00 4C\r49 02 02 36 54 30 30\r49 02 03 30 30 30 30\r49 02 04 53 30 30 30\r49 02 05 30 30 30 31").vin())
         self.assertIsNone(saying("014\r0: 49 02 01 4C 36 54\r1: 30 30 30 30 30 30 53").vin())
 
+    def car(self, answers):
+        """Le risposte di [answers]; con le intestazioni quelle di "H:..."."""
+        on = [False]
+
+        def reply(c):
+            on[0] = c == "ATH1" or on[0] and c != "ATH0"
+            return answers.get(("H:" if on[0] else "") + c, answers.get(c, "OK" if c.startswith("AT") else "NO DATA")) + "\r\r>"
+        w = Wire(reply)
+        return Elm(w), w
+
+    LIST = {"0100": "410000180000", "ATDPN": "6"}
+
+    def test_vin_from_two(self):
+        frames = lambda *f: "\r".join(h + x for x in f for h in ("7E8", "7E9"))
+        two = {**self.LIST, "0902": "014\r0:490201575657\r014\r0:490201575657\r1:5A5A5A314B5A41\r1:5A5A5A314B5A41\r2:57303030303031\r2:57303030303031"}
+        e, w = self.car({**two, "H:0902": frames("1014490201575657", "215A5A5A314B5A41", "2257303030303031")})
+        e.supported()
+        self.assertEqual("WVWZZZ1KZAW000001", e.vin())
+        self.assertEqual("ATH0", w.sent[-1])
+        e, _ = self.car({**two, "ATH1": "?"})
+        e.supported()
+        self.assertIsNone(e.vin())
+
+    def test_empty_list(self):
+        e, _ = self.car({"0100": "BUS INIT: ...OK\r41 00 00 00 00 00", "ATDPN": "A5", "010C": "41 0C 1A F8", "0105": "41 05 7B"})
+        self.assertEqual({0x05, 0x0C}, e.supported())
+        self.assertEqual("A5", e.protocol)
+
+    def test_protocol_by_name(self):
+        codes = {**self.LIST, "H:03": "7E806430201330420", "03": "430201330420"}
+        for no in ("0", "A0", "?", "NO DATA"):
+            e, _ = self.car({**codes, "ATDPN": no, "ATDP": "AUTO, ISO 15765-4 (CAN 11/500)"})
+            e.supported()
+            self.assertEqual("6", e.protocol)
+            self.assertEqual(["P0133", "P0420"], [c for c, _ in e.diagnosis(lambda: e.codes(3))["codes"]])
+        e, _ = self.car({**codes, "ATDPN": "?", "ATDP": "?", "ATH1": "?"})
+        e.supported()
+        self.assertEqual(elm.FAILED, e.diagnosis(lambda: e.codes(3))["outcome"])
+
+    def test_not_available(self):
+        for t in ("41 0D FF\r41 0D 32", "41 0D 32\r41 0D FF"):
+            self.assertEqual(50, saying(t).read(BY_ID["SPEED"]))
+
+    def test_wait(self):
+        n = []
+        e = Elm(Wire(lambda c: {"0100": "410000180000", "ATDPN": "6", "03": "43010133" if n else "7F0378"}.get(c, "?") + "\r\r>" + ("" if c != "03" else n.append(1) or "")))
+        e.supported()
+        self.assertEqual(["P0133"], [c for c, _ in e.codes(3)["codes"]])
+        # La cancellazione non si ripete mai: decide la rilettura.
+        for answer, after, ok in (("7F 04 78", "43 00", True), ("7F 04 78", "43 01 01 33", False), ("44\r7F 04 22", "43 01 01 33", False), ("44", "", True)):
+            e, w = self.car({**self.LIST, "ATH1": "?", "04": answer, "03": after})
+            e.supported()
+            self.assertEqual(ok, e.clear_codes(), answer)
+            self.assertEqual(1, w.sent.count("04"))
+
+    def test_baud_never_repeats(self):
+        """Una riga vuota fa ripetere all'ELM327 l'ultimo comando, magari la cancellazione."""
+        with unittest.mock.patch.object(porte.serial, "Serial") as s:
+            s.return_value.in_waiting, s.return_value.read.return_value = 0, b"OK\r\r>"
+            porte.Com("COM9").open()
+            self.assertEqual({b"ATE0\r"}, {c.args[0] for c in s.return_value.write.call_args_list})
+
     def test_silence(self):
         with self.assertRaises(OSError):
             Elm(Wire(lambda c: "")).send("010C", 0.05)
@@ -251,7 +313,7 @@ class Units(unittest.TestCase):
             self.assertIsNone(t.car(*no), no)
         self.assertFalse([m for m in ("Golf", "500", "Corsa", "208", "Kona", "ZS", "up!", "XC40") if centraline.surely(m)])
         self.assertTrue(all(map(centraline.surely, ("e-Golf", "500e", "Corsa-e", "e-208", "Kona Electric", "ZS EV", "e-up!", "XC40 Recharge", "ID.3", "IONIQ 5", "Leaf"))))
-        self.assertEqual((239, 231, 0, 237, 245), tuple(len(t.slots(*x)) for x in (("", "A7"), ("Fiat", "6"), ("Audi", "A3"), ("Geely", "6"), ("Geely", "7"))))
+        self.assertEqual((239, 230, 0, 243, 252, 25), tuple(len(t.slots(*x)) for x in (("", "A7"), ("Honda", "6"), ("Audi", "A3"), ("Geely", "6"), ("Geely", "7"), ("MG", "6"))))
 
     def test_read_only(self):
         t = elm.TABLES
@@ -405,6 +467,43 @@ class Reading(unittest.TestCase):
         s = self.session(lambda: Mute(slow=False, ev=leaf), Car("Nissan", "Leaf"), lambda s: s["values"].get("EV_SOC"))
         self.assertIn("EV_SOC", s["supported"])
         self.assertNotIn("RPM", s["supported"])
+
+    def test_tables_checked(self):
+        """Gli errori trovati confrontando le tabelle con quelle di altri progetti."""
+        t = elm.TABLES
+        # La 740 delle MG puo' far suonare l'antifurto: ne' con la marca ne' senza.
+        for make in ("MG", "Roewe", "", "Honda", "Geely", "Fiat"):
+            for protocol in "67":
+                self.assertNotIn("748", [s.address.rx for s in t.slots(make, protocol)], make)
+        self.assertTrue(all(len({s.address for s in t.slots(m, p)}) == len(t.slots(m, p)) for m in t.makes for p in "67"))
+        # Nissan e Renault recenti: motore a 29 bit, ABS e airbag ancora a 11.
+        self.assertTrue({"760", "772"} <= {s.address.rx for s in t.slots("Nissan", "7")})
+        self.assertIn("785", [s.address.rx for s in t.slots("Mitsubishi", "6")])
+        for make, model, name in (("Hyundai", "Ioniq Plug-in", "ioniq plug"), ("Hyundai", "Ioniq", "ioniq"), ("Hyundai", "Kona Hybrid", None), ("Volkswagen", "Golf GTE", None),
+                                  ("Volkswagen", "e-Golf", "golf"), ("Volvo", "XC40 T5 Recharge", "xc40 t4"), ("Volvo", "XC40 Recharge", "polestar 2"), ("Kia", "Niro EV", "kona")):
+            c = t.car(make, model)
+            self.assertEqual(name, c and c.names[0][1], model)
+        value = lambda make, model, cmd, data: t.decode(next(r for r in t.car(make, model).reads if r.cmd == cmd).fields[0], bytes.fromhex(data))
+        self.assertEqual(300, value("Volkswagen", "ID.3", "222AB6", "012C012C00000000"))
+        self.assertEqual(20, value("Polestar", "Polestar 2", "224945", "00003C"))
+        self.assertEqual(10, value("Volvo", "XC40 T5", "224802", "01F4"))
+        for id, data, want in (("ADBLUE_SENSOR", "04003C00", None), ("ADBLUE_SENSOR", "08003CFF", 100), ("NOX_1", "01FFFF0000", None), ("NOX_1", "0100640000", 100)):
+            self.assertEqual(want, elm.value(BY_ID[id], bytes.fromhex(data)), id)
+        self.assertEqual([2020, 0, 0], [codici.vin_year(v) for v in ("KNAB3512BLT000001", "JMZBN14L201000001", "NM0XXXTTFX1000001")])
+
+    def test_refusals(self):
+        """Occupata: si richiede. Accesso protetto: la centralina c'e', non e' un errore di lettura."""
+        n = []
+        w = Wire(lambda c: ("7F1921" if c == "19020D" and not n and not n.append(1) else "7F1933" if c == "19020D" else "OK" if c.startswith("AT") else "NO DATA") + "\r\r>")
+        e = Elm(w)
+        e.protocol = "6"
+        u = e.unit(next(s for s in elm.TABLES.slots("BMW", "6")))
+        self.assertEqual((elm.UNSUPPORTED, 2), (u["outcome"], w.sent.count("19020D")))
+        # Condizioni non adatte: non letta, ma c'e'.
+        e = Elm(Wire(lambda c: ("7F1922" if c == "19020D" else "OK" if c.startswith("AT") else "NO DATA") + "\r\r>"))
+        e.protocol = "6"
+        self.assertEqual(elm.FAILED, e.unit(next(s for s in elm.TABLES.slots("BMW", "6")))["outcome"])
+        self.assertEqual(elm.FAILED, elm.decode_codes(elm.parse(3, ["7F0322"], True), True)["outcome"])
 
     def test_hybrid_says_petrol(self):
         """Un'ibrida che si dichiara a benzina: la batteria si chiede lo stesso."""

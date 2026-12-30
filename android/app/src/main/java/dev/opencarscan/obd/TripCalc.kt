@@ -39,6 +39,7 @@ object TripCalc {
         if (rpm != null && rpm < 1) return 0.0
         v(ObdPid.FUEL_RATE)?.let { return it }
         val f = fuel ?: Fuel.PETROL
+        v(ObdPid.FUEL_MASS)?.let { return it / f.density * 3600 }
         val air = v(ObdPid.MAF) ?: run {
             val map = v(ObdPid.MAP)
             val intake = v(ObdPid.INTAKE)
@@ -68,7 +69,7 @@ object TripCalc {
     }
 
     private fun litres(r: Recording, fuel: Fuel?, cc: Double, broken: (Long, Long) -> Boolean): Double? {
-        val source = listOf(ObdPid.FUEL_RATE, ObdPid.MAF, ObdPid.MAP).firstOrNull { it in r.series } ?: return null
+        val source = listOf(ObdPid.FUEL_RATE, ObdPid.FUEL_MASS, ObdPid.MAF, ObdPid.MAP).firstOrNull { it in r.series } ?: return null
         val s = r.series.getValue(source)
         val others = listOf(ObdPid.RPM, ObdPid.LAMBDA, ObdPid.INTAKE).mapNotNull { p -> r.series[p]?.let { p to it } }.toMap()
         val at = others.keys.associateWithTo(HashMap()) { -1 }

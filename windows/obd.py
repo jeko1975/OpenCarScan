@@ -15,6 +15,7 @@ SLOW_EVERY = 6  # la tensione chiesta all'adattatore una volta ogni tanti giri
 SLOW_PER_ROUND = 3  # i valori lenti (temperature, sonde, contatori) a turno: le auto recenti ne danno decine e le lancette aspetterebbero
 PAUSE = 0.12
 CLEAR_MAX_RPM = 1100
+ONE_BY_ONE = 600
 CHARGING_VOLTS = 13.2  # da qui in su l'alternatore carica: il motore gira
 PSA_STEP, PSA_PER_STEP = 2, 3
 FAULTS_EVERY, FAULTS_ALL = 30, 300
@@ -63,7 +64,7 @@ class Obd:
         self.state, self.version = dict(EMPTY), 0
         self.changed, self.wake = threading.Condition(), threading.Event()
         self.key, self.name, self.port = "", "", None
-        self.wants, self.psa_refused, self.one_by_one_failed = set(), "", ""
+        self.wants, self.psa_refused, self.one_by_one_failed = set(), "", ("", 0)
         self.ev_refused = ""
         self.running = True
         self.worker = threading.Thread(target=self.loop, daemon=True)
@@ -188,17 +189,23 @@ class Obd:
         e.init()
         rest = e.adapter_volts()
         self.fresh("SEARCHING", adapter=e.version)
+        silence = None
         try:
             have = e.supported()
         except NoCar:
             have = set()
-        if not have and (rest or 0) >= CHARGING_VOLTS and key != self.one_by_one_failed:
-            # Motore acceso e auto muta: la ricerca automatica di alcuni cloni sbaglia. Una volta sola per adattatore.
+        except OSError as x:
+            have, silence = set(), x
+        lately = self.one_by_one_failed[0] == key and time.monotonic() - self.one_by_one_failed[1] < ONE_BY_ONE
+        if not have and (CHARGING_VOLTS if rest is None else rest) >= CHARGING_VOLTS and not lately:
+            # Motore acceso e auto muta: la ricerca automatica di alcuni cloni sbaglia. E' lunga: ogni dieci minuti.
             have = e.supported_one_by_one()
             self.log(f"protocolli provati uno per uno: {e.protocol if have else 'nessuno risponde'}")
             if not have:
-                self.one_by_one_failed = key
+                self.one_by_one_failed = key, time.monotonic()
         ev_named = self.ev_named(key)
+        if not have and silence and not ev_named:
+            raise silence
         ev_car, ev, ev_km = self.ev_car(key), {}, None
         if not have and ev_car and e.choose("7" if centraline.wide(ev_car.reads[0].address) else "6"):
             # Molte elettriche non rispondono alle richieste standard: ci sono se risponde la batteria.
@@ -245,7 +252,7 @@ class Obd:
         batteries, ev_turn, ev_at = list(batteries.values()), 0, 0
         shown = [p for p in PIDS if p["id"] in ev and p not in mine]
         # Quello che serve al consumo si legge a ogni giro, come le lancette.
-        fast = {*elm.FAST, *[i for i in ("FUEL_RATE", "MAF") if BY_ID[i]["pid"] in have][:1]}
+        fast = {*elm.FAST, *[i for i in ("FUEL_RATE", "FUEL_MASS", "MAF") if BY_ID[i]["pid"] in have][:1]}
         at = 0
         self.wants, gate = {"codes"}, avvisi.Gate()
         self.fresh("CONNECTED", fuel=self.fuel, adapter=e.version, protocol=e.protocol, supported=[p["id"] for p in mine + psa + shown], values=values, volts=rest, odometer=km)

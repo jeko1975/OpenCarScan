@@ -105,7 +105,7 @@ def vin_year(vin):
     """L'anno del modello dal decimo carattere; in Europa non e' per forza l'anno e non si usa."""
     if len(vin) != 17 or vin[9] not in YEARS:
         return 0
-    if re.match(r"S[A-M]|T[A-HJ-PR-V]|U[U56]|V[A-X]|W|X[L-R]|Y[A-KS-W]|Z[A-R]|6|9[A-E]", vin):
+    if re.match(r"S[A-M]|T[A-HJ-PR-V]|U[U56]|V[A-X]|W|X[L-R]|Y[A-KS-W]|Z[A-R]|6|9[A-E]|JMZ|NM0", vin):  # e Mazda e Ford Turchia per l'Europa
         return 0
     limit, y = time.localtime().tm_year + 1, 1980 + YEARS.index(vin[9])
     return y + (limit - y) // 30 * 30

@@ -107,12 +107,13 @@ class Com:
             self.serial = serial.Serial(self.port, BAUDS[0], timeout=0, write_timeout=3)
         except serial.SerialException as e:
             raise (Busy if "PermissionError" in str(e) else OSError)(f"{self.port}: {e}") from None
-        # A una velocita' sbagliata la risposta e' illeggibile o non arriva: si prova con la riga vuota, che non fa niente.
+        # A una velocita' sbagliata la risposta e' illeggibile o non arriva: si prova con ATE0. Mai una riga vuota: fa ripetere
+        # all'adattatore l'ultimo comando, e potrebbe essere la cancellazione dei codici.
         for baud in BAUDS:
             self.serial.baudrate = baud
             for _ in range(2):
                 self.serial.reset_input_buffer()
-                self.write(b"\r")
+                self.write(b"ATE0\r")
                 got, end = b"", time.monotonic() + 0.7
                 while time.monotonic() < end and b">" not in got:
                     got += self.read(0.1)

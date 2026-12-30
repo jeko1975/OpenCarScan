@@ -20,7 +20,7 @@ CARS = {
     "Volkswagen-ID3": [("volkswagen", "id.3"), ("volkswagen", "id3")], "Volkswagen-ID.4": [("volkswagen", "id.4"), ("volkswagen", "id4")],
     "Volkswagen-ID5": [("volkswagen", "id.5"), ("volkswagen", "id5")], "Volkswagen-ID-Buzz": [("volkswagen", "buzz")],
     "Volkswagen-e-Golf": [("volkswagen", "golf")], "Volkswagen-e-Up": [("volkswagen", "up")],
-    "Cupra-Born": [("cupra", "born")], "Skoda-Enyaq": [("škoda", "enyaq"), ("skoda", "enyaq")], "Audi-Q4-e-tron": [("audi", "q4")],
+    "Cupra-Born": [("cupra", "born"), ("seat", "born")], "Skoda-Enyaq": [("škoda", "enyaq"), ("skoda", "enyaq")], "Audi-Q4-e-tron": [("audi", "q4")],
     "Audi-e-tron-GT": [("audi", "e-tron gt")], "Audi-Q8-e-tron": [("audi", "q8 e-tron")], "Audi-e-tron": [("audi", "^e-tron")],
     "Porsche-Taycan": [("porsche", "taycan")],
     "BMW-i3": [("bmw", "i3")], "BMW-i4": [("bmw", "i4")], "BMW-iX1": [("bmw", "ix1")], "BMW-iX3": [("bmw", "ix3")], "BMW-iX": [("bmw", "=ix")],
@@ -40,6 +40,21 @@ UNITS = {"SOC": {"percent": 1}, "SOH": {"percent": 1}, "VOLTAGE": {"volts": 1}, 
 # Formule che non tornano o valori che non sono quello che dice il nome.
 SKIP = {"51E0", "1802", "4803", "9284"}
 ORDER = list(UNITS)
+# Correzioni alle formule di OBDb: (richiesta, valore) -> file, riga. L'autonomia di 2AB6 e' nell'unita' del quadro (lo dice OBDb per la Born e
+# lo usa cosi' WiCAN): qui km. La temperatura massima delle elettriche Volvo e Polestar e' un byte solo: letta su due dava -49,6 °C in tutte le
+# 24 risposte registrate (SenseiIssei/Caruspex, tools/gen_obdb.py).
+FIX = {("2AB6", "RANGE"): (None, "RANGE,{bix},16,1,0,0,0"), ("4945", "TEMP_MAX"): (("Polestar-2", "Volvo-XC40-Recharge"), "TEMP_MAX,16,8,1,-40,0,0")}
+# Ibride con gli stessi nomi delle elettriche ma i dati in altri punti: vanno prima. Dai file OBDb Hyundai-IONIQ-Hybrid, -PlugIn-Hybrid e Volvo-XC40.
+FIRST = """car|hyundai:ioniq plug;hyundai:ioniq phev;hyundai:ioniq hybrid;hyundai:ioniq hev;kia:niro plug;kia:niro phev
+read|6|7E4|7EC||2101|CURRENT,80,16,0.1,0,1,0;VOLTAGE,96,16,0.1,0,0,0;TEMP_MAX,112,8,1,0,1,0;TEMP_MIN,120,8,1,0,1,0;CELL_MAX,184,8,0.02,0,0,0;CELL_MIN,200,8,0.02,0,0,0
+read|6|7E4|7EC||2105|SOC,304,8,0.5,0,0,0;SOH,280,16,0.1,0,0,0
+car|volvo:xc40 t4;volvo:xc40 t5
+read|7|1DD01635|1EC6AE80||224801|SOC,0,16,0.002,0,0,0
+read|7|1DD01635|1EC6AE80||224802|CURRENT,0,16,0.02,0,1,0
+read|7|1DD01635|1EC6AE80||224803|VOLTAGE,0,16,0.01,0,0,0
+read|7|1DD01635|1EC6AE80||22491B|TEMP,0,16,0.01,-50,0,0
+read|7|1DD01635|1EC6AE80||224945|TEMP_MAX,8,16,0.01,-50,0,0
+"""
 # Auto che OBDb non ha. Gruppo Geely: la centralina della batteria (BECM) sta a 1DD01635 anche su Volvo e Polestar. Formule da
 # aciseau/geely-ex5-obd-mqtt-gateway (EX5) e ifmeidan/ex-30-driver-display (EX30), tutti e due MIT, d'accordo fra loro su 4801-4803.
 # Sulle ibride EM-i nessuno le ha ancora verificate: lo stesso indirizzo risponde sulla Volvo XC60 plug-in (meatpiHQ/wican-fw).
@@ -98,6 +113,9 @@ def reads(file):
             # Prima quelli confermati, la carica che si legge sul quadro, la centralina della batteria.
             score = (c.get("dbg") is True, k == "SOC" and not re.search("display|dash", n), "alternate" in n or "motor electronics" in n, "calculated" in n, i)
             line = f"{k},{f.get('bix', 0)},{f['len']},{scale:.10g},{add:.10g},{int(f.get('sign', False))},{int(f.get('blsb', False))}"
+            files, fixed = FIX.get((what, k), ((), ""))
+            if files is None or file.stem in files:
+                line = fixed.format(bix=f.get("bix", 0))
             if k not in best or score < best[k][0]:
                 best[k] = score, a, service + what, line
     out = {}
@@ -116,7 +134,8 @@ def main(folder):
         print(f"{name:26}", " ".join(v.split(",")[0] for l in r or [] for v in l.split("|")[-1].split(";")) or "niente")
         if r:
             groups.setdefault(tuple(r), []).extend(cars)
-    text = "# Generato da tools/ev.py dai dati di OBDb (https://github.com/OBDb), CC BY-SA 4.0; in fondo le auto di EXTRA. Non modificare a mano.\n"
+    text = "# Generato da tools/ev.py dai dati di OBDb (https://github.com/OBDb), CC BY-SA 4.0; piu' le auto di FIRST e EXTRA. Non modificare a mano.\n"
+    text += FIRST
     for r, cars in groups.items():
         text += "car|" + ";".join(f"{a}:{b}" for a, b in cars) + "\n" + "\n".join(r) + "\n"
     text += EXTRA

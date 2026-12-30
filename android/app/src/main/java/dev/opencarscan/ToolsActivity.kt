@@ -288,7 +288,7 @@ class ToolsActivity : Activity() {
         t.to100?.let { line(getString(R.string.rec_100), String.format(Locale.getDefault(), "%.1f s ± %.1f", it.first, it.second)) }
         for (c in r.codes) line(c.code, if (c.fresh) getString(R.string.rec_code_new, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(r.start + c.t))) else getString(R.string.rec_code_old), if (c.fresh) ObdUi.BAD else PhoneUi.TEXT)
         group(s)
-        if (t.litres == null) hint(getString(R.string.trip_no_fuel)) else if (ObdPid.FUEL_RATE !in r.series) hint(getString(R.string.trip_estimate))
+        if (t.litres == null) hint(getString(R.string.trip_no_fuel)) else if (ObdPid.FUEL_RATE !in r.series && ObdPid.FUEL_MASS !in r.series) hint(getString(R.string.trip_estimate))
         button(getString(R.string.rec_play)) { Replay.start(r); back(EXTRA_REPLAY) }
 
         val all = r.series.keys.toList()

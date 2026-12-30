@@ -232,7 +232,7 @@ async function trip(page, item) {
   page.replaceChildren(el('div', {className: 'bar'}, button('‹ ' + T('rec_title'), () => { page.replaceChildren(); trips(page); }), el('b', {textContent: when(r.start)})),
     el('div', {className: 'tiles'}, ...[tile('trip_distance', far(t.km)), tile('trip_moving', lasting(t.moving)), tile('trip_still', t.still >= 1 && lasting(t.still)), tile('trip_average', speedText(t.average)), tile('trip_max', speedText(t.max)),
       tile('trip_fuel', t.litres != null && volume(t.litres)), tile('trip_use', per100(t)), tile('trip_cost', cost(t)), tile('rec_100', t.to100 && T('rec_100_value', num(t.to100[0], 1), num(t.to100[1], 1)))].filter(Boolean)),
-    t.litres == null ? line(T('trip_no_fuel')) : r.series.FUEL_RATE ? '' : line(T('trip_estimate')),
+    t.litres == null ? line(T('trip_no_fuel')) : r.series.FUEL_RATE || r.series.FUEL_MASS ? '' : line(T('trip_estimate')),
     ...r.codes.map(([at, c, fresh]) => row(c, fresh ? T('rec_code_new', new Date(r.start + at).toLocaleTimeString(start.lang)) : T('rec_code_old'), fresh ? 'bad' : '')),
     el('div', {className: 'bar'}, button(T('rec_play'), () => play(r), 'strong'), button('−', () => zoom(2)), button('+', () => zoom(0.5)), keep, button(T('rec_export'), save), button(T('rec_send'), send), button(T('hist_delete'), remove, 'danger')),
     strips.box, chips(all, chosen, () => strips.show(chosen)));

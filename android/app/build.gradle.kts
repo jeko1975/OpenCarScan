@@ -10,9 +10,9 @@ android {
     defaultConfig {
         applicationId = "dev.opencarscan"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 8
-        versionName = "0.5.0"
+        targetSdk = 36 // il minimo per il Play Store dal 31/08/2026
+        versionCode = 9
+        versionName = "0.5.1"
     }
 
     buildFeatures { buildConfig = true }

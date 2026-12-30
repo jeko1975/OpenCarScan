@@ -95,6 +95,8 @@ Si compila con `windows/build.ps1` (Python 3.14). La finestra è una pagina che 
 
 Un codice dice la parte interessata, non la causa: prima di cambiare un pezzo, falla controllare.
 
+**Auto senza CAN** (circa fino al 2008): le centraline si cercano anche sulla linea K (KWP2000) e sul J1850 di Ford e GM, una per volta e solo in lettura. Serve la marca nel garage. Restano fuori quelle di quegli anni del gruppo Volkswagen, BMW e Mini, che usano un protocollo loro. **Provato solo col simulatore**, mai su un'auto di quell'età.
+
 ## Esclusione di responsabilità
 
 **Chi installa o usa OpenCarScan lo fa interamente a proprio rischio, e lo accetta.**

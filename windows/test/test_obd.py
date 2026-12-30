@@ -447,7 +447,7 @@ class Units(unittest.TestCase):
             for n in names.split(";"):
                 self.assertEqual(want, t.surely(*n.split(" ", 1)), n)
         self.assertEqual([8, 15, 17, 21], [f for f in (None, 1, 4, 7, 8, 9, 15, 17, 21, 22) if centraline.electrified(f)])
-        self.assertEqual((239, 230, 0, 246, 255, 26), tuple(len(t.slots(*x)) for x in (("", "A7"), ("Honda", "6"), ("Audi", "A3"), ("Geely", "6"), ("Geely", "7"), ("MG", "6"))))
+        self.assertEqual((239, 230, 0, 246, 255, 26, 0, 40, 23), tuple(len(t.slots(*x)) for x in (("", "A7"), ("Honda", "6"), ("Audi", "A3"), ("Geely", "6"), ("Geely", "7"), ("MG", "6"), ("", "A5"), ("Opel", "A3"), ("Dacia", "5"))))
 
     def test_read_only(self):
         t = elm.TABLES
@@ -709,6 +709,65 @@ class Reading(unittest.TestCase):
                 who[:] = "Nissan", "Leaf"
             return s["values"].get("EV_SOC")
         self.session(lambda: Simulator(slow=False, ev=leaf), garage, look)
+
+    def test_scan_without_can(self):
+        """Linea K: una centralina per volta, ognuna con la richiesta che capisce, e poi di nuovo le letture del motore."""
+        for scenario in ("KLINE", "ISO"):
+            sent = []
+
+            class Old(Simulator):
+                def answer(self, c):
+                    sent.append((self.target, c))
+                    return super().answer(c)
+            e = Elm(Old(scenario, slow=False))
+            e.port.open()
+            e.init()
+            e.supported()
+            units = {u["address"]: u for s in e.present_units(elm.TABLES.slots("Opel", e.protocol)) if (u := e.unit(s))}
+            self.assertEqual({"10": "engine", "28": "abs", "58": "airbag", "60": "cluster"}, {a: u["kind"] for a, u in units.items()})
+            self.assertEqual([{"code": "P0133", "type": 0, "status": 1}, {"code": "P0420", "type": 0, "status": 8}], units["10"]["faults"])
+            self.assertEqual([{"code": "C0035", "type": 0, "status": 1}], units["28"]["faults"])
+            self.assertEqual((elm.OK, []), (units["58"]["outcome"], units["58"]["faults"]))
+            self.assertEqual(elm.UNSUPPORTED, units["60"]["outcome"])
+            self.assertEqual({"F187": "SIM-ENGINE-01"}, units["10"]["info"])
+            self.assertFalse(any(u["partial"] for u in units.values()))
+            self.assertIsNotNone(e.read(BY_ID["RPM"]))
+            # Le richieste di prima dell'UDS vanno solo a una centralina sola, e quelle standard mai.
+            for target, c in sent:
+                if not c.startswith("AT"):
+                    self.assertEqual(bool(target), c in centraline.OLD_REQUESTS, (target, c))
+
+    def test_other_buses(self):
+        """J1850: Ford tre codici per messaggio, GM uno col suo stato e l'ultimo a zero; avvio lento con l'indirizzo della centralina."""
+        class Bus:
+            def __init__(self, protocol, answers):
+                self.protocol, self.answers, self.target, self.sent, self.out = protocol, answers, "", [], b""
+
+            def open(self): pass
+
+            def read(self, wait):
+                out, self.out = self.out, b""
+                return out
+
+            def write(self, data):
+                c = data.decode().strip()
+                self.sent.append(c)
+                if c.startswith("ATSH"):
+                    self.target = c[4:]
+                self.out = ((self.protocol if c == "ATDPN" else "OK" if c.startswith("AT") else self.answers.get((self.target, c), "NO DATA")) + "\r\r>").encode()
+        for protocol, target, cmd, answer, codes in (("1", "C410F1", "13", "53013304200000\r53113100000000", ["P0133", "P0420", "P1131"]), ("2", "6C10F1", "19FFFF00", "590133A1\r59000000", ["P0133"]),
+                                                     ("4", "8110F1", "1802FF00", "BUS INIT: OK\r5801013360", ["P0133"])):
+            bus = Bus(protocol, {(target, cmd): answer})
+            e = Elm(bus)
+            e.protocol = protocol
+            slots = elm.TABLES.slots("Chevrolet", protocol)
+            some = e.present_units(slots[:3])
+            self.assertEqual([target], [s.address.tx for s in some])
+            u = e.unit(some[0])
+            self.assertEqual((elm.OK, codes, False), (u["outcome"], [f["code"] for f in u["faults"]], u["partial"]), protocol)
+            self.assertEqual(centraline.OLD_STANDARD[protocol], bus.target)
+            self.assertEqual(protocol == "4", "ATIIA10" in bus.sent)
+        self.assertEqual("ATIIA33", [c for c in bus.sent if c.startswith("ATIIA")][-1])
 
     def test_scan(self):
         s = self.session(lambda: Simulator(slow=False), Car("Ford", "Focus"), lambda s: s["scan"] and not s["scan"]["running"] and s["scan"]["total"], ["scan"])

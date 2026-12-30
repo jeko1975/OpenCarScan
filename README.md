@@ -95,6 +95,8 @@ Build with `windows/build.ps1` (Python 3.14). The window is a page the program s
 
 A code names the part involved, not the cause: have it checked before replacing anything.
 
+**Cars without CAN** (roughly up to 2008): control units are also searched on the K-line (KWP2000) and on Ford's and GM's J1850, one at a time and read-only. Choose the make in the garage first. Volkswagen group, BMW and Mini cars of that age are left out, as they use a protocol of their own. **Tested with the simulator only**, never on a car that old.
+
 ## Disclaimer
 
 **By installing or using OpenCarScan, you accept that you do so entirely at your own risk.**

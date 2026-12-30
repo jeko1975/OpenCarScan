@@ -62,8 +62,10 @@ def allowed(cmd):
         GROUP.fullmatch(c) is not None and all(b in SIZE for b in hex_bytes(c[2:]))
 
 
-def allowed_at(cmd):
+def allowed_at(cmd, old=False):
     """In piu', ma solo mentre si parla a una centralina sola (Elm.at): indirizzi e letture delle tabelle."""
+    if old:  # auto senza CAN: le sue richieste, e solo quelle
+        return bare(cmd) in centraline.OLD_REQUESTS or bare(cmd) in TABLES.old_commands
     return bare(cmd) in TABLES.requests or bare(cmd) in TABLES.commands
 
 
@@ -827,6 +829,8 @@ class Elm:
         """Letture alla sola centralina [a]; alla fine si torna sempre alle richieste standard. None se l'adattatore non sa farlo."""
         assert not self.headers and not self.psa_address and not self.target
         base = self.protocol[-1:]
+        if centraline.old(a):
+            return self._at_old(a, base, block) if base in centraline.OLD_HEAD else None
         if not base or base not in "6789":
             return None
         # Certe auto parlano a 11 e a 29 bit sugli stessi fili.
@@ -849,19 +853,46 @@ class Elm:
                 return
         raise AdapterState("l'adattatore non torna alle richieste standard")
 
+    # Senza CAN l'adattatore apre il collegamento con la centralina da se', alla prima richiesta, con l'indirizzo dell'intestazione (avvio rapido)
+    # o di ATIIA (avvio lento). Prima si chiude quello di prima, se no il nuovo non partirebbe.
+
+    def _turn_old(self, a, base):
+        """L'adattatore parla alla centralina [a]? ISO 9141 non ha un modo di chiamarne una sola: si prova l'avvio rapido del KWP."""
+        setup = (["ATTP5"] if base == "3" else [] if self._ok("ATPC") else ["ATTP" + base]) + centraline.turn_on(a) + ([f"ATIIA{a.tx[2:4]}"] if base == "4" else [])
+        return all("OK" in self.send(c, 2) for c in setup)
+
+    def _at_old(self, a, base, block):
+        self.target = a
+        try:
+            self._ok("ATAL")  # risposte piu' lunghe di 7 byte; chi non lo conosce le taglia, e si vede
+            return block() if self._turn_old(a, base) else None
+        finally:
+            self._leave_old(base)
+
+    def _leave_old(self, base):
+        for _ in range(2):
+            self._ok("ATPC")
+            if all([self._ok("ATTP" + base), self._ok("ATSH" + centraline.OLD_STANDARD[base]), base != "4" or self._ok("ATIIA33")]):
+                self.target = None
+                break
+        else:
+            raise AdapterState("l'adattatore non torna alle richieste standard")
+        if base in "345":
+            self.send("0100", 10)  # il collegamento col motore si riapre adesso, con calma: le letture dopo hanno attese brevi
+
     def ask(self, cmd):
         """Risposta della centralina di [at]; «aspetta» (7F .. 78) e poi niente: si richiede."""
         assert self.target
         wait = f"7F{cmd[:2]}78"
         for _ in range(3):
-            lines = self.send(cmd, 5)
+            lines = self.send(cmd, 10 if centraline.old(self.target) else 5)
             if f"7F{cmd[:2]}21" in lines:  # occupata
                 time.sleep(0.3)
                 continue
             if wait not in lines or any(l != wait and not l.startswith("NODATA") for l in lines):
                 break
         self.answered = any(l.startswith("7F" + cmd[:2]) for l in lines)  # anche un rifiuto passeggero dice che c'e'
-        return parse(int(cmd[:2], 16), lines, True)
+        return parse(int(cmd[:2], 16), lines, not centraline.old(self.target))
 
     def _easy(self, a):
         """Si prova senza cambiare altro che l'indirizzo: no per le BMW (indirizzo nel messaggio) e per chi parla con un altro numero di bit."""
@@ -870,6 +901,8 @@ class Elm:
     def present_units(self, slots):
         """Quali rispondono: un solo ritorno alle richieste standard per tutto il gruppo. Quelle che da qui non si provano ([_easy]) si danno per presenti."""
         assert not self.headers and not self.psa_address and not self.target
+        if slots and centraline.old(slots[0].address):
+            return self._present_old(slots)
         direct, extended = [s for s in slots if self._easy(s.address)], [s for s in slots if not self._easy(s.address)]
         out = []
         if not direct:
@@ -884,8 +917,59 @@ class Elm:
             self._leave(direct[-1].address, self.protocol[-1:], None)
         return out + extended
 
+    def _present_old(self, slots):
+        out, base = [], self.protocol[-1:]
+        cmd = centraline.OLD_FAULTS[base][0]
+        heads = "7F" + cmd[:2], f"{int(cmd[:2], 16) + 0x40:02X}"
+        try:
+            for s in slots:
+                self.target = s.address
+                if self._turn_old(s.address, base) and any(l.startswith(heads) for l in self.send(cmd, 10)):
+                    out.append(s)
+        finally:
+            self._leave_old(base)
+        return out
+
+    def _unit_old(self, slot):
+        """Come [unit], senza CAN: le richieste sono di prima dell'UDS, e la prima che la centralina accetta basta."""
+        base = self.protocol[-1:]
+
+        def block():
+            there = False
+            for cmd in centraline.OLD_FAULTS[base]:
+                r = self.ask(cmd)
+                there |= self.answered or bool(r.messages) or r.refused
+                if not there and r.outcome != FAILED:
+                    return None
+                if r.outcome != UNSUPPORTED:
+                    break
+            faults, short = [], r.garbled
+            for m in r.messages:
+                if base in "345":
+                    n, data = (m.bytes[1] if len(m.bytes) > 1 else 0) * 3, m.bytes[2:]
+                    short |= len(data) < n or len(m.bytes) < 2
+                    some = [(*data[i:i + 2], centraline.old_status(data[i + 2])) for i in range(0, min(len(data), n) // 3 * 3, 3)]
+                else:  # GM: un codice e il suo stato per messaggio, l'ultimo a zero; Ford: tre codici, i posti vuoti a zero
+                    data = m.bytes[1:3] if base == "2" else m.bytes[1:]
+                    some = [(*data[i:i + 2], 0x08) for i in range(0, len(data) // 2 * 2, 2)]
+                faults += [(c, s) for high, low, s in some if (c := dtc(high, low))]
+            info = {}
+            for cmd, did in centraline.OLD_INFO.items() if base in "345" else ():
+                b = next((m.bytes for m in self.ask(cmd).messages if len(m.bytes) > 2 and m.bytes[1] == int(cmd[2:], 16)), None)
+                t = b and centraline.text(b[2:])
+                if t:
+                    info[did] = t
+            if r.outcome == FAILED and not there and not info:
+                return None
+            return {"address": centraline.short(slot.address), "kind": slot.kind, "outcome": r.outcome,
+                    "faults": [{"code": c, "type": 0, "status": s} for c, s in dict.fromkeys(faults)], "partial": short, "info": info}
+        return self.at(slot.address, block)
+
     def unit(self, slot):
         """Guasti e nome del ricambio della centralina; None se a quell'indirizzo non c'e' nessuno."""
+        if centraline.old(slot.address):
+            return self._unit_old(slot)
+
         def block():
             r = self.ask(centraline.FAULTS)
             if not r.messages and not r.refused and r.outcome != FAILED:
@@ -960,7 +1044,7 @@ class Elm:
 
     def send(self, cmd, timeout):
         """Righe della risposta senza spazi, eco e messaggi di servizio."""
-        if not (allowed(cmd) or self.target and allowed_at(cmd)):
+        if not (allowed(cmd) or self.target and allowed_at(cmd, centraline.old(self.target))):
             raise ValueError(f"Comando OBD non ammesso (sola lettura): {cmd!r}")
         return self._exchange(cmd, timeout)
 
@@ -979,7 +1063,8 @@ class Elm:
     def _exchange(self, cmd, timeout):
         echo = bare(cmd)
         # Una richiesta standard non va mai alla sola centralina PSA, e viceversa.
-        right = echo in TABLES.requests if self.target else echo in PSA_REQUESTS if self.psa_address else echo[:2] == "01" or echo not in PSA_REQUESTS | TABLES.requests
+        right = echo in (centraline.OLD_REQUESTS if centraline.old(self.target) else TABLES.requests) if self.target else echo in PSA_REQUESTS if self.psa_address else \
+            echo[:2] == "01" or echo not in PSA_REQUESTS | TABLES.requests | centraline.OLD_REQUESTS
         assert echo.startswith("AT") or right, f"{cmd} all'indirizzo sbagliato"
         while self.port.read(0):  # avanzi di una risposta arrivata in ritardo
             pass

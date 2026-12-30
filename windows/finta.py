@@ -104,7 +104,7 @@ class Simulator:
             elif c in ("ATH0", "ATH1"):
                 self.headers = c == "ATH1"
             elif c.startswith("ATSH"):
-                self.target = "" if c in ("ATSH7DF", "ATSHDB33F1") else c[4:]
+                self.target = "" if c in ("ATSH7DF", "ATSHDB33F1", "ATSHC233F1", "ATSH686AF1") else c[4:]
                 self.psa_address = self.psa and self.target == "6A8"
             elif c in ("ATFCSM0", "ATFCSM1"):
                 self.flow = c == "ATFCSM1"
@@ -183,7 +183,7 @@ class Simulator:
                 split.append([f"{i}{n:02X}{h.ljust(14, 'A')}"] if n <= 7 else
                              [f"{i}1{n:03X}{h[:12]}"] + [f"{i}2{(k + 1) % 16:X}{p.ljust(14, 'A')}" for k, p in enumerate(chunk(h[12:], 14))])
             else:
-                split.append([h] if n <= 7 else [f"{n:03X}", "0:" + h[:12]] +
+                split.append([h] if n <= 7 or self.bus else [f"{n:03X}", "0:" + h[:12]] +
                              [f"{(k + 1) % 16:X}:{p.ljust(14, '0')}" for k, p in enumerate(chunk(h[12:], 14))])
         return [s[i] for i in range(max(map(len, split))) for s in split if i < len(s)]
 
@@ -218,6 +218,8 @@ class Simulator:
 
     def unit(self, c):
         """Le centraline finte: motore, cambio, ABS, quadro e un climatizzatore che non dice i guasti; piu' la batteria di [ev]."""
+        if self.bus:
+            return self.old_unit(c)
         read = self.ev and next((r for r in self.ev.reads if r.cmd == c and r.address.tx.endswith(self.target)), None)
         some = [x for x in TABLES.cells if x.cmd == c and x.address.tx.endswith(self.target)] if self.ev else []
         more = [f for r in self.more if r.cmd == c and r.address.tx.endswith(self.target) for f in r.fields]
@@ -233,6 +235,16 @@ class Simulator:
             return [(0, "7F1911" if self.target == "733" else "5902FF" + ("" if self.cleared else bad))]
         text = {"22F187": name, "22F189": f"V0{name[-1]}.10"}.get(c)
         return [(0, f"62{c[2:]}{text.encode().hex().upper()}" if text else "7F2231")]
+
+    def old_unit(self, c):
+        """Senza CAN: un motore che vuole la richiesta 1800, un ABS, un airbag che si legge solo come le Renault, un quadro che non dice i guasti."""
+        name = {"8110F1": "SIM-ENGINE-01", "8128F1": "SIM-ABS-03", "8158F1": "SIM-AIRBAG-06", "8160F1": "SIM-CLUSTER-04"}.get(self.target)
+        if not name:
+            return []
+        faults = {("8110F1", "1800FF00"): "5802013360042020", ("8128F1", "1802FF00"): "58014035E0", ("8158F1", "17FF00"): "5700"}.get((self.target, c))
+        if faults:
+            return [(0, faults[:2] + "00" if self.cleared else faults)]
+        return [(0, "5A87" + name.encode().hex().upper() if c == "1A87" else f"7F{c[:2]}12")]
 
     def battery(self, read, cells=()):
         """I valori messi nei bit che dice la tabella."""

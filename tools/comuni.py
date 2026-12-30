@@ -168,7 +168,7 @@ def build():
     dtc = [l for l in (APP / "resources/dev/opencarscan/obd/dtc.txt").read_text(encoding="utf-8").splitlines() if l and l[0] != "#"]
     lines = lambda f: [l for l in (APP / f"resources/dev/opencarscan/obd/{f}").read_text(encoding="utf-8").splitlines() if l and l[0] != "#"]
     ev, units = lines("ev.txt"), lines("moduli.txt")
-    kinds = {s.partition(":")[2] for l in units if l.startswith("make") for s in l.split("|")[2].split(" ")} - {""}
+    kinds = {s.partition(":")[2] for l in units if l.startswith(("make", "old")) for s in l.split("|")[2].split(" ")} - {""}
     places = re.findall(r'"([\d.]+:\d+)" to "([^"]+)"', between(kotlin("ObdWifi"), "val PLACES", "/** Da proporre"))
     names2 = {f"ecu_{k}" for k in kinds} | {"fault_" + l.split("|")[2] for l in units if l.startswith("fault")}
     assert len(parts) > 140 and len(faults) == 25 and len(specific) > 60 and len(groups) > 180 and len(models) > 20 and len(makes) > 120

@@ -21,8 +21,30 @@ def wide(a):
     return len(a.tx) == 8
 
 
+def old(a):
+    """Centralina di un'auto senza CAN: tre byte di intestazione ("8110F1": formato, centralina, noi)."""
+    return len(a.tx) == 6
+
+
+# Primo byte dell'intestazione, e quella delle richieste standard: per protocollo (1 J1850 PWM, 2 J1850 VPW, 3 ISO 9141, 4 e 5 KWP).
+OLD_HEAD = {"1": "C4", "2": "6C", "3": "81", "4": "81", "5": "81"}
+OLD_STANDARD = {"1": "616AF1", "2": "686AF1", "3": "686AF1", "4": "C233F1", "5": "C233F1"}
+# Elenco dei guasti, sola lettura: KWP2000 per stato (18) e com'e' sulle Renault (17); J1850 delle Ford (13) e delle GM (19 con maschera e gruppo).
+OLD_FAULTS = {"1": ("13",), "2": ("19FFFF00",), "3": ("1802FF00", "1800FF00", "17FF00")}
+OLD_FAULTS |= {"4": OLD_FAULTS["3"], "5": OLD_FAULTS["3"]}
+OLD_INFO = {"1A87": "F187", "1A91": "F191", "1A95": "F195"}  # ricambio, hardware, software: solo KWP
+OLD_REQUESTS = {c for some in OLD_FAULTS.values() for c in some} | set(OLD_INFO)
+
+
+def old_status(s):
+    """Stato KWP2000 (bit 5 e 6) nei bit del servizio 19: presente adesso, memorizzato, non ancora confermato."""
+    return {0x60: 0x01, 0x40: 0x04}.get(s & 0x60, 0x08)
+
+
 def turn_on(a):
     """Comandi che indirizzano l'adattatore a questa centralina sola."""
+    if old(a):
+        return [f"ATSH{a.tx}"]
     return ([f"ATCP{a.tx[:2]}", f"ATSH{a.tx[2:]}"] if wide(a) else [f"ATSH{a.tx}"]) + [f"ATCRA{a.rx}"] + ([f"ATCEA{a.ext}"] if a.ext else [])
 
 
@@ -31,7 +53,7 @@ def flow(a):
 
 
 def short(a):
-    return a.tx[4:6] if wide(a) and a.tx.startswith("18DA") else f"{a.tx}/{a.ext}" if a.ext else a.tx
+    return a.tx[2:4] if old(a) else a.tx[4:6] if wide(a) and a.tx.startswith("18DA") else f"{a.tx}/{a.ext}" if a.ext else a.tx
 
 
 def slot(text):
@@ -58,11 +80,13 @@ def once(slots):
 class Tables:
     def __init__(self, units, ev, extra, pids):
         self.range = {p["id"]: p["range"] for p in pids if p["did"]} | {"SPEED": [0, 300], "ODOMETER": [1, 2_000_000]}
-        self.makes, self.types, self.cars = {}, {}, []
+        self.makes, self.types, self.cars, self.old = {}, {}, [], {}
         for l in units:
             kind, a, b = l.split("|")
             if kind == "make":
                 self.makes |= dict.fromkeys(a.split(";"), once(s for t in b.split(" ") for s in (ALL11 if t == "*" else [slot(t)])))
+            elif kind == "old":
+                self.old |= dict.fromkeys(a.split(";"), [(s[:2], s[3:]) for s in b.split()])
             else:
                 self.types |= {int(t, 16): b for t in a.split(" ")}
         # [extra]: cambio, gomme ed energia hanno una tabella per gruppo, che non dipende da quella della batteria; piu' le celle.
@@ -79,11 +103,16 @@ class Tables:
                 cars[-1].reads.append(Read(Address(*p[2:5]), p[5], fields))
         self.requests = {f"22{d:04X}" for d in INFO} | {FAULTS} | {r.cmd for c in self.cars + self.extra for r in c.reads} | {c.cmd for c in self.cells}
         addresses = {s.address for some in (*self.makes.values(), ALL11, ALL29) for s in some} | {r.address for c in self.cars + self.extra for r in c.reads} | {c.address for c in self.cells}
+        self.old_commands = {f"ATSH{h}{n}F1" for h in OLD_HEAD.values() for some in self.old.values() for n, _ in some} | \
+            {f"ATIIA{n}" for some in self.old.values() for n, _ in some} | {f"ATSH{h}" for h in OLD_STANDARD.values()} | {"ATIIA33", "ATPC", "ATAL"}
         self.commands = {c for a in addresses for c in turn_on(a) + flow(a)} | {"ATCEA", "ATCP18", "ATSHDB33F1"}
 
     def slots(self, make, protocol):
-        """Quali centraline cercare; niente se l'auto non usa il CAN."""
+        """Quali centraline cercare. Senza CAN serve la marca: certe hanno codici che si leggerebbero sbagliati ([old] vuoto)."""
         p, own = protocol[-1:], self.makes.get(make.strip().lower())
+        if p in OLD_HEAD:
+            m = make.strip().lower()
+            return [Slot(Address(f"{OLD_HEAD[p]}{n}F1", "", ""), kind) for n, kind in self.old.get(m, self.old["*"])] if m else []
         if p and p in "68":
             return own or ALL11
         # A 29 bit le marche con un elenco loro tengono spesso altre centraline a 11 (Nissan, Renault); con "*" sarebbero troppe.

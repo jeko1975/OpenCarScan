@@ -71,7 +71,7 @@ Si compila con `windows/build.ps1` (Python 3.14). La finestra è una pagina che 
 - **Cerca in tutte le centraline** interroga gli indirizzi usati dalla marca dell'auto; se per la marca non abbiamo un elenco prova tutti quelli soliti. Dura da pochi secondi a qualche minuto, ad auto ferma.
 - Alcune centraline non rispondono: stanno su pin della presa che un normale ELM327 non raggiunge, dietro un gateway che le blocca, o vogliono una sessione di diagnosi, che l'app non apre mai.
 - La cancellazione resta quella dello standard OBD: i guasti delle altre centraline si vedono, non si cancellano.
-- **Batteria di trazione**: Hyundai, Kia, gruppo Volkswagen, Nissan, Renault, BMW e altre, scelte con marca e modello nel garage. I valori vengono dai dati aperti del progetto [OBDb](https://github.com/OBDb).
+- **Batteria di trazione**: Hyundai, Kia, gruppo Volkswagen, Nissan, Renault, BMW e altre, scelte con marca e modello nel garage. I valori vengono dai dati aperti del progetto [OBDb](https://github.com/OBDb). Ci sono anche le ibride Geely EM-i e la EX5 (da [geely-ex5-obd-mqtt-gateway](https://github.com/aciseau/geely-ex5-obd-mqtt-gateway) e [ex-30-driver-display](https://github.com/ifmeidan/ex-30-driver-display), MIT); sulle ibride non li ha ancora verificati nessuno.
 - Provate solo col simulatore: su un'auto vera non le ha ancora controllate nessuno.
 
 Un codice dice la parte interessata, non la causa: prima di cambiare un pezzo, falla controllare.

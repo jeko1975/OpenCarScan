@@ -219,7 +219,7 @@ class Simulator:
         if read:
             return [(0, f"{int(c[:2], 16) + 64:02X}{c[2:]}{self.battery(read)}")]
         if not name:
-            return []
+            return [(0, "5902FF")] if c == centraline.FAULTS and self.target == "D01635" and self.ev else []
         if c == centraline.FAULTS:
             bad = {"7E0": "".join(x + "002F" for x in STORED.get(self.scenario, [[]])[0]), "760": "40351309C1008708", "720": "D1401604"}.get(self.target, "")
             return [(0, "7F1911" if self.target == "733" else "5902FF" + ("" if self.cleared else bad))]

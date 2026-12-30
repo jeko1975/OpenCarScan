@@ -644,10 +644,14 @@ class Elm:
                 break
         return parse(int(cmd[:2], 16), lines, True)
 
+    def _easy(self, a):
+        """Si prova senza cambiare altro che l'indirizzo: no per le BMW (indirizzo nel messaggio) e per chi parla con un altro numero di bit."""
+        return not a.ext and centraline.wide(a) == (self.protocol[-1:] in ("7", "9"))
+
     def present_units(self, slots):
-        """Quali rispondono: un solo ritorno alle richieste standard per tutto il gruppo. Le BMW (indirizzo nel messaggio) si danno per presenti."""
+        """Quali rispondono: un solo ritorno alle richieste standard per tutto il gruppo. Quelle che da qui non si provano ([_easy]) si danno per presenti."""
         assert not self.headers and not self.psa_address and not self.target
-        direct, extended = [s for s in slots if not s.address.ext], [s for s in slots if s.address.ext]
+        direct, extended = [s for s in slots if self._easy(s.address)], [s for s in slots if not self._easy(s.address)]
         out = []
         if not direct:
             return extended
@@ -673,7 +677,7 @@ class Elm:
                 t = b and centraline.text(b[3:])
                 if t:
                     info[f"{did:04X}"] = t
-            if r.outcome == FAILED and not info and slot.address.ext:  # un disturbo e nient'altro
+            if r.outcome == FAILED and not info and not self._easy(slot.address):  # un disturbo e nient'altro
                 return None
             good = [m.bytes for m in r.messages if len(m.bytes) >= 3 and m.bytes[1] == 2]
             four = [b[i:i + 4] for b in good for i in range(3, len(b) - 3, 4)]

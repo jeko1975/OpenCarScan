@@ -231,6 +231,17 @@ class Units(unittest.TestCase):
                     self.assertAlmostEqual(v, got.get(k, v), delta=near, msg=c.names)
             self.assertIsNotNone(e.read(RPM))
 
+    def test_geely(self):
+        """Starray EM-i: motore a 11 bit, batteria a 29 sugli stessi fili. I byte di 4801 e 4803 sono letti da una EX30 vera."""
+        c = elm.TABLES.car("Geely", "Starray EM-i Max+")
+        value = lambda cmd, data: elm.TABLES.decode(next(r for r in c.reads if r.cmd == cmd).fields[0], bytes.fromhex(data))
+        for cmd, data, want in (("224801", "478A", 36.628), ("224803", "9824", 389.48), ("224802", "4000", 0), ("224802", "3D9E", -61)):
+            self.assertAlmostEqual(want, value(cmd, data), 3)
+        e = car("FAULTS", ev=c)
+        some = [s for s in elm.TABLES.slots("Geely", "6") if centraline.wide(s.address) or s.address.tx in ("7E0", "701")]
+        self.assertEqual(["7E0", "1DD01635"], [u["address"] for s in e.present_units(some) if (u := e.unit(s))])
+        self.assertIsNotNone(e.read(RPM))
+
     def test_names(self):
         t = elm.TABLES
         self.assertIsNotNone(t.car("Hyundai", "IONIQ 5"))
@@ -240,7 +251,7 @@ class Units(unittest.TestCase):
             self.assertIsNone(t.car(*no), no)
         self.assertFalse([m for m in ("Golf", "500", "Corsa", "208", "Kona", "ZS", "up!", "XC40") if centraline.surely(m)])
         self.assertTrue(all(map(centraline.surely, ("e-Golf", "500e", "Corsa-e", "e-208", "Kona Electric", "ZS EV", "e-up!", "XC40 Recharge", "ID.3", "IONIQ 5", "Leaf"))))
-        self.assertEqual((239, 231, 0), tuple(len(t.slots(*x)) for x in (("", "A7"), ("Geely", "6"), ("Audi", "A3"))))
+        self.assertEqual((239, 231, 0, 237, 245), tuple(len(t.slots(*x)) for x in (("", "A7"), ("Fiat", "6"), ("Audi", "A3"), ("Geely", "6"), ("Geely", "7"))))
 
     def test_read_only(self):
         t = elm.TABLES
@@ -394,6 +405,15 @@ class Reading(unittest.TestCase):
         s = self.session(lambda: Mute(slow=False, ev=leaf), Car("Nissan", "Leaf"), lambda s: s["values"].get("EV_SOC"))
         self.assertIn("EV_SOC", s["supported"])
         self.assertNotIn("RPM", s["supported"])
+
+    def test_hybrid_says_petrol(self):
+        """Un'ibrida che si dichiara a benzina: la batteria si chiede lo stesso."""
+        c = elm.TABLES.car("Geely", "Starray EM-i")
+
+        class Petrol(Simulator):
+            def mode01(self, pid):
+                return "01" if pid == 0x51 else super().mode01(pid)
+        self.session(lambda: Petrol(slow=False, ev=c), Car("Geely", "Starray EM-i"), lambda s: s["values"].get("EV_SOC"))
 
     def test_model_chosen_later(self):
         """Prima ci si collega, poi si sceglie l'auto: la batteria compare senza ricollegarsi a mano."""

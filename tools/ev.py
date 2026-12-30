@@ -40,6 +40,13 @@ UNITS = {"SOC": {"percent": 1}, "SOH": {"percent": 1}, "VOLTAGE": {"volts": 1}, 
 # Formule che non tornano o valori che non sono quello che dice il nome.
 SKIP = {"51E0", "1802", "4803", "9284"}
 ORDER = list(UNITS)
+# Auto che OBDb non ha. Gruppo Geely: la centralina della batteria (BECM) sta a 1DD01635 anche su Volvo e Polestar. Formule da
+# aciseau/geely-ex5-obd-mqtt-gateway (EX5) e ifmeidan/ex-30-driver-display (EX30), tutti e due MIT, d'accordo fra loro su 4801-4803.
+# Sulle ibride EM-i nessuno le ha ancora verificate: lo stesso indirizzo risponde sulla Volvo XC60 plug-in (meatpiHQ/wican-fw).
+BECM = "read|7|1DD01635|1EC6AE80||22"
+EXTRA = "car|geely:em-i;geely:ex5;volvo:ex30\n" + "".join(BECM + r + "\n" for r in (
+    "4801|SOC,0,16,0.002,0,0,0", "4802|CURRENT,0,16,0.1,-1638.4,0,0", "4803|VOLTAGE,0,16,0.01,0,0,0", "4907|CELL_MAX,8,16,0.001,0,0,0",
+    "4908|CELL_MIN,8,16,0.001,0,0,0", "491B|TEMP,0,16,0.01,-50,0,0", "4945|TEMP_MAX,8,16,0.01,-50,0,0", "DD01|ODOMETER,0,24,1,0,0,0", "EE06|SOH,0,16,0.02,0,0,0"))
 
 
 def kind(s):
@@ -109,9 +116,10 @@ def main(folder):
         print(f"{name:26}", " ".join(v.split(",")[0] for l in r or [] for v in l.split("|")[-1].split(";")) or "niente")
         if r:
             groups.setdefault(tuple(r), []).extend(cars)
-    text = "# Generato da tools/ev.py dai dati di OBDb (https://github.com/OBDb), CC BY-SA 4.0. Non modificare a mano.\n"
+    text = "# Generato da tools/ev.py dai dati di OBDb (https://github.com/OBDb), CC BY-SA 4.0; in fondo le auto di EXTRA. Non modificare a mano.\n"
     for r, cars in groups.items():
         text += "car|" + ";".join(f"{a}:{b}" for a, b in cars) + "\n" + "\n".join(r) + "\n"
+    text += EXTRA
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(text, encoding="utf-8", newline="\n")
     print(len(groups), "gruppi,", len(text), "byte")

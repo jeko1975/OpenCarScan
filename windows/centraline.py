@@ -53,7 +53,7 @@ class Tables:
         for l in units:
             kind, a, b = l.split("|")
             if kind == "make":
-                self.makes |= dict.fromkeys(a.split(";"), [slot(t) for t in b.split(" ")])
+                self.makes |= dict.fromkeys(a.split(";"), [s for t in b.split(" ") for s in (ALL11 if t == "*" else [slot(t)])])
             else:
                 self.types |= {int(t, 16): b for t in a.split(" ")}
         for l in ev:
@@ -70,8 +70,8 @@ class Tables:
 
     def slots(self, make, protocol):
         """Quali centraline cercare; niente se l'auto non usa il CAN."""
-        p = protocol[-1:]
-        return self.makes.get(make.strip().lower(), ALL11) if p and p in "68" else ALL29 if p and p in "79" else []
+        p, own = protocol[-1:], self.makes.get(make.strip().lower())
+        return own or ALL11 if p and p in "68" else [s for s in own or [] if wide(s.address)] + ALL29 if p and p in "79" else []
 
     def car(self, make, model):
         """La tabella dell'auto, o None. Molti nomi (Kona, 500, Corsa) sono anche di auto a benzina: li' nessuno risponde."""

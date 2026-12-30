@@ -224,7 +224,8 @@ class Obd:
         except OSError:
             pass
         speed_too = BY_ID["SPEED"]["pid"] not in have
-        if have and ev_car and fuel not in range(1, 8):  # con benzina, gasolio o gas non c'e' una batteria di trazione da leggere
+        # Con benzina, gasolio o gas non c'e' una batteria di trazione da leggere; un'ibrida pero' puo' dire benzina.
+        if have and ev_car and (fuel not in range(1, 8) or centraline.surely(self.car.model())):
             ev, ev_km = self.probe_ev(e, key, ev_car, speed_too)
         if ev_car:
             self.log("batteria di trazione: " + (" ".join(ev) or "nessun dato"))

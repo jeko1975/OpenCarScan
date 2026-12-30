@@ -71,7 +71,7 @@ Build with `windows/build.ps1` (Python 3.14). The window is a page the program s
 - **Scan all control units** asks each address used by the make of the car; when we have no list for the make it tries all the usual ones. It takes from a few seconds to a few minutes, with the car standing still.
 - Some units won't answer: they may be on pins of the socket an ordinary ELM327 can't reach, behind a gateway that blocks them, or want a diagnostic session, which the app never opens.
 - Clearing codes still works only through standard OBD: faults of the other units are shown, not cleared.
-- **Traction battery**: Hyundai, Kia, Volkswagen group, Nissan, Renault, BMW and others, chosen by make and model in the garage. The values come from the open data of the [OBDb](https://github.com/OBDb) project.
+- **Traction battery**: Hyundai, Kia, Volkswagen group, Nissan, Renault, BMW and others, chosen by make and model in the garage. The values come from the open data of the [OBDb](https://github.com/OBDb) project. Geely EM-i hybrids and EX5 (from [geely-ex5-obd-mqtt-gateway](https://github.com/aciseau/geely-ex5-obd-mqtt-gateway) and [ex-30-driver-display](https://github.com/ifmeidan/ex-30-driver-display), MIT) are there too; on the hybrids nobody has checked them yet.
 - Tried only with the simulator: nobody has checked them on a real car yet.
 
 A code names the part involved, not the cause: have it checked before replacing anything.

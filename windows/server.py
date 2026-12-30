@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import codici
+import listini
 import porte
 from elm import BY_ID, COMMON, EV_DID, TABLES
 from garage import Garage, years
@@ -180,6 +181,9 @@ class App:
             return self.garage.models(self.garage.make())
         except (OSError, ValueError):
             return []  # senza rete il modello si scrive a mano
+
+    def api_charging(self, q):
+        return {"rows": listini.load(self.data)}
 
     def api_search(self, q):
         """Cerca un codice in rete con marca e modello, mai il telaio."""

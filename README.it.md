@@ -18,6 +18,7 @@ Con un adattatore ELM327 nella presa OBD dell'auto mostra i valori del motore e 
 - **Viaggi**: registra ogni valore col suo orario, poi mostra strada, tempi, carburante, costo e 0-100 km/h, rivede il viaggio sul cruscotto, lo esporta in CSV o lo passa a un altro telefono o PC. Su Android registra anche a schermo spento.
 - **Grafici** fino a sei valori, dal vivo o da una registrazione.
 - **Avvisi**: un suono e un messaggio quando un valore supera i limiti che scegli o compare un codice nuovo.
+- **Prezzi di ricarica** in Italia: quanto chiede ogni gestore al kWh, in AC e in DC, dai listini dei loro siti, letti ogni giorno da [OpenBoxAuto](https://github.com/jeko1975/OpenBoxAuto/tree/main/data/chargers).
 - **Manutenzione** a chilometri o a tempo, **terminale di sola lettura** e **cruscotto allo specchio** da riflettere di notte nel parabrezza.
 - **Adattatori** Bluetooth, Bluetooth LE, Wi-Fi e USB; su Android l'USB vuole un cavo OTG. [Quali riconosce](#adattatori).
 - **Storico dei guasti**, **batteria nel tempo** e **rapporto in PDF** per il meccanico.
@@ -115,7 +116,7 @@ Se non accetti, non usare l'app. Queste condizioni si aggiungono alle sezioni 15
 Testo completo: [informativa sulla privacy](PRIVACY.md).
 
 Nessuna statistica e nessun nostro server. Il telaio (VIN) resta sul dispositivo. In rete va solo il nome della marca, al database pubblico americano
-[vPIC](https://vpic.nhtsa.dot.gov/) quando scegli il modello, e la ricerca di un codice quando la chiedi tu, che si apre nel browser.
+[vPIC](https://vpic.nhtsa.dot.gov/) quando scegli il modello. Il listino della ricarica si scarica da GitHub quando apri la sua pagina, e la ricerca di un codice si apre nel browser quando la chiedi tu.
 
 ## Cartelle
 

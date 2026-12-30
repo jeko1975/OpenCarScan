@@ -110,4 +110,11 @@
     <string name="rec_imported">Importiert: %1$d</string>
     <string name="rec_import_dup">Schon in der Liste: %1$d</string>
     <string name="rec_import_bad">Keine OpenCarScan-Fahrten: %1$d</string>
+    <string name="charge_title">Ladepreise</string>
+    <string name="charge_row">Was öffentliches Laden in Italien kostet, nach Betreiber</string>
+    <string name="charge_hint">Preise pro kWh in Italien, inklusive MwSt. und ohne Abo, der günstigste AC-Preis zuerst. AC ist das langsamere Laden, DC das schnelle. Es sind die Listenpreise von den Websites der Betreiber, täglich gelesen: Sie können je nach Säule abweichen, es gilt der Preis, der vor dem Laden angezeigt wird.</string>
+    <string name="charge_wait">Wird geladen…</string>
+    <string name="charge_none">Die Preise konnten nicht geladen werden: Bitte mit Internetverbindung erneut versuchen</string>
+    <string name="charge_from">ab %1$s kW %2$s €</string>
+    <string name="charge_app">mit der App %1$s</string>
 </resources>

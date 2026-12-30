@@ -26,6 +26,7 @@ If Android's backup is on, Google may copy the app's data, VIN included, to your
 | To whom | When | What is sent |
 |---|---|---|
 | [vPIC](https://vpic.nhtsa.dot.gov/), public database of the US road safety agency NHTSA | You choose the model of a make whose models are not in the app | The name of the make, over HTTPS |
+| [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), where the price list is kept | You open the charging prices page, at most once a day | Only the request for the file, the same for everyone: nothing about you or the car |
 | Your search app or browser | You tap a trouble code to look it up | The code with the make and model of the car, never the VIN |
 
 As with any connection, those services see your IP address and handle it under their own policies.
@@ -74,6 +75,7 @@ Se il backup di Android è attivo, Google può copiare i dati dell'app, telaio c
 | A chi | Quando | Che cosa parte |
 |---|---|---|
 | [vPIC](https://vpic.nhtsa.dot.gov/), archivio pubblico dell'agenzia USA per la sicurezza stradale NHTSA | Scegli il modello di una marca i cui modelli non sono nell'app | Il nome della marca, in HTTPS |
+| [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), dove sta il listino | Apri la pagina dei prezzi di ricarica, al massimo una volta al giorno | Solo la richiesta del file, uguale per tutti: niente su di te o sull'auto |
 | La tua app di ricerca o il browser | Tocchi un codice di errore per cercarlo | Il codice con marca e modello dell'auto, mai il telaio |
 
 Come in ogni collegamento, questi servizi vedono l'indirizzo IP e lo trattano secondo le proprie regole.

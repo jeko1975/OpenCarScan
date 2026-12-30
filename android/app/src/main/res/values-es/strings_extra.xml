@@ -110,4 +110,11 @@
     <string name="rec_imported">Importados: %1$d</string>
     <string name="rec_import_dup">Ya en la lista: %1$d</string>
     <string name="rec_import_bad">No son viajes de OpenCarScan: %1$d</string>
+    <string name="charge_title">Precios de recarga</string>
+    <string name="charge_row">Cuánto cuesta la recarga pública en Italia, operador por operador</string>
+    <string name="charge_hint">Precios por kWh en Italia, IVA incluido y sin suscripción, del más barato en AC. AC es la carga más lenta, DC la rápida. Son las tarifas que los operadores publican en sus webs, leídas cada día: pueden cambiar de un punto a otro, así que vale el precio que ves antes de cargar.</string>
+    <string name="charge_wait">Cargando…</string>
+    <string name="charge_none">No se han podido descargar los precios: inténtalo de nuevo con Internet</string>
+    <string name="charge_from">desde %1$s kW %2$s €</string>
+    <string name="charge_app">con la app %1$s</string>
 </resources>

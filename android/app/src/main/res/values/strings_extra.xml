@@ -110,4 +110,11 @@
     <string name="rec_imported">Imported: %1$d</string>
     <string name="rec_import_dup">Already in the list: %1$d</string>
     <string name="rec_import_bad">Not OpenCarScan trips: %1$d</string>
+    <string name="charge_title">Charging prices</string>
+    <string name="charge_row">What public charging costs in Italy, operator by operator</string>
+    <string name="charge_hint">Pay-per-use prices per kWh in Italy, VAT included, without a subscription, cheapest first on AC. AC is the slower charging, DC the fast one. They are the prices operators publish on their sites, read every day: they can change from one station to another, so the one that counts is the one shown before you start charging.</string>
+    <string name="charge_wait">Loading…</string>
+    <string name="charge_none">The prices could not be downloaded: try again with an internet connection</string>
+    <string name="charge_from">from %1$s kW %2$s €</string>
+    <string name="charge_app">with the %1$s app</string>
 </resources>

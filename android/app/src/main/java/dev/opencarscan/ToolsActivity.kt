@@ -51,10 +51,10 @@ import java.time.format.FormatStyle
 import java.util.Date
 import java.util.Locale
 
-/** Viaggi, grafico dal vivo, avvisi, manutenzione e terminale: una pagina alla volta. */
+/** Viaggi, grafico dal vivo, avvisi, manutenzione, prezzi di ricarica e terminale: una pagina alla volta. */
 class ToolsActivity : Activity() {
 
-    private enum class Page { MENU, TRIPS, TRIP, CHART, ALERTS, UPKEEP, TERMINAL }
+    private enum class Page { MENU, TRIPS, TRIP, CHART, ALERTS, UPKEEP, CHARGE, TERMINAL }
 
     private lateinit var scroll: ScrollView
     private lateinit var page: LinearLayout
@@ -120,6 +120,7 @@ class ToolsActivity : Activity() {
                 Page.CHART -> R.string.chart_title
                 Page.ALERTS -> R.string.alerts_title
                 Page.UPKEEP -> R.string.upkeep_title
+                Page.CHARGE -> R.string.charge_title
                 Page.TERMINAL -> R.string.terminal_title
             })
             textSize = 24f
@@ -132,6 +133,7 @@ class ToolsActivity : Activity() {
             Page.CHART -> chart()
             Page.ALERTS -> alerts()
             Page.UPKEEP -> upkeep()
+            Page.CHARGE -> charge()
             Page.TERMINAL -> terminal()
         }
         scroll.scrollTo(0, 0)
@@ -167,6 +169,7 @@ class ToolsActivity : Activity() {
         val up = item(R.drawable.ic_settings, PhoneUi.AMBER, R.string.upkeep_title,
             if (late.isEmpty()) getString(R.string.upkeep_hint) else late.joinToString("\n") { "${it.name}: ${getString(R.string.upkeep_over)}" }) { open(Page.UPKEEP) }
         if (late.isNotEmpty()) up.subtitle.setTextColor(ObdUi.BAD)
+        item(R.drawable.ic_power, PhoneUi.GREEN, R.string.charge_title, getString(R.string.charge_row)) { open(Page.CHARGE) }
         item(R.drawable.ic_list, PhoneUi.GREY, R.string.terminal_title, getString(R.string.terminal_hint)) { open(Page.TERMINAL) }
         item(R.drawable.ic_speed, PhoneUi.LAVENDER, R.string.hud_title, getString(R.string.hud_hint)) { back(EXTRA_HUD) }
         group(s)
@@ -178,6 +181,29 @@ class ToolsActivity : Activity() {
     private fun back(extra: String) {
         startActivity(Intent(this, MainActivity::class.java).putExtra(extra, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()
+    }
+
+    // ---- prezzi di ricarica ----
+
+    private fun charge() {
+        hint(getString(R.string.charge_hint))
+        val state = hint(getString(R.string.charge_wait))
+        Thread {
+            val rows = ChargePrices.load(applicationContext)
+            main.post {
+                if (isDestroyed || state.parent == null) return@post // nel frattempo si e' cambiata pagina
+                if (rows == null) { state.text = getString(R.string.charge_none); return@post }
+                page.removeView(state)
+                val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
+                fun told(name: String, p: List<Pair<Double, Double>>) = ChargePrices.steps(p).map { (kw, v) ->
+                    if (kw > 0) getString(R.string.charge_from, "%.0f".format(kw), price(v)) else "$name ${price(v)} €"
+                }
+                val s = PhoneUi.section(this, null)
+                for (r in rows) PhoneUi.row(s, R.drawable.ic_power, PhoneUi.GREEN, r.name, (told("AC", r.ac) + told("DC", r.dc)).joinToString(" · ") + "\n" +
+                    listOfNotNull(r.app.takeIf { it.isNotEmpty() }?.let { getString(R.string.charge_app, it) }, date.format(r.day)).joinToString(" · "))
+                group(s)
+            }
+        }.start()
     }
 
     // ---- viaggi ----

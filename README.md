@@ -18,6 +18,7 @@ With an ELM327 adapter in the car's OBD socket it shows the engine values and ex
 - **Trips**: record every value with its time, then see distance, times, fuel, cost and 0 to 100 km/h, play the trip back on the dashboard, export it as CSV, or send it to another phone or PC. Android keeps recording with the screen off.
 - **Charts** of up to six values, live or from a recording.
 - **Alerts**: a sound and a message when a value goes past the limits you choose or a new trouble code appears.
+- **Charging prices** in Italy: what each operator asks per kWh, AC and DC, from the lists on their sites, read every day by [OpenBoxAuto](https://github.com/jeko1975/OpenBoxAuto/tree/main/data/chargers).
 - **Maintenance** by distance or time, a **read-only terminal**, and the **dashboard mirrored** to be reflected in the windscreen at night.
 - **Bluetooth, Bluetooth LE, Wi-Fi and USB adapters**; on Android, USB needs an OTG cable. [Which ones it recognises](#adapters).
 - **Fault history**, **battery over time** and a **PDF report** for the mechanic.
@@ -115,7 +116,7 @@ If you don't accept this, don't use the app. These terms add to sections 15 and 
 Full text: [privacy policy](PRIVACY.md).
 
 No statistics and no server of ours. The VIN stays on the device. Only the name of the make goes online, to the public US database
-[vPIC](https://vpic.nhtsa.dot.gov/) when you choose the model, and a web search for a code when you ask for one, which opens in the browser.
+[vPIC](https://vpic.nhtsa.dot.gov/) when you choose the model. The charging price list is downloaded from GitHub when you open its page, and a web search for a code opens in the browser when you ask for one.
 
 ## Folders
 

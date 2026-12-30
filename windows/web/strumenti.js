@@ -157,14 +157,14 @@ const form = (title, fields, go, extra) => modal('picker', done => [el('h1', {te
 
 function tools(which) {
   if (which) tab = which;
-  const TABS = {trips: 'rec_title', chart: 'chart_title', alerts: 'alerts_title', upkeep: 'upkeep_title', faultlog: 'fh_title', battery: 'bat_title', sheet: 'rp_title', terminal: 'terminal_title', hud: 'hud_title'};
+  const TABS = {trips: 'rec_title', chart: 'chart_title', alerts: 'alerts_title', upkeep: 'upkeep_title', faultlog: 'fh_title', battery: 'bat_title', sheet: 'rp_title', charging: 'charge_title', terminal: 'terminal_title', hud: 'hud_title'};
   const bar = el('div', {className: 'tabs', role: 'tablist'}), page = el('div', {className: 'page'});
   const open = k => {
     if (k === 'hud') { $('dialog').close(); return hud(); }
     tab = k; onState = null;
     bar.replaceChildren(...Object.entries(TABS).map(([i, t]) => el('button', {textContent: T(t), role: 'tab', ariaSelected: i === k, className: i === k ? 'on' : '', onclick: () => open(i)})));
     page.replaceChildren();
-    ({trips, chart, alerts, upkeep, faultlog, battery, sheet, terminal})[k](page);
+    ({trips, chart, alerts, upkeep, faultlog, battery, sheet, charging, terminal})[k](page);
   };
   refreshSettings = null;
   const closed = modal('dialog', done => [bar, page, el('div', {className: 'end'}, button(T('win_close'), () => done(), 'strong'))]);
@@ -330,6 +330,15 @@ function upkeep(page) {
 // Terminale, solo lettura: il motore rifiuta tutto il resto
 
 let said = '';
+async function charging(page) {
+  const box = el('div', {className: 'list'}, line(T('charge_wait')));
+  page.append(line(T('charge_hint')), box);
+  const {rows} = await api('charging');
+  if (!box.isConnected) return;
+  const told = (name, p) => p.map(([kw, v]) => kw ? T('charge_from', num(kw, 0), num(v, 2)) : `${name} ${num(v, 2)} €`);
+  box.replaceChildren(...(rows ? rows.map(r => row(r.name, [...told('AC', r.ac), ...told('DC', r.dc), r.app && T('charge_app', r.app), new Date(r.day + 'T12:00').toLocaleDateString(start.lang)].filter(Boolean).join(' · '))) : [line(T('charge_none'))]));
+}
+
 function terminal(page) {
   const out = el('pre', {textContent: said, tabIndex: 0}), i = el('input', {placeholder: '010C', spellcheck: false, maxLength: 12, ariaLabel: T('terminal_title')});
   const send = async e => {

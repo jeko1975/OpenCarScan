@@ -110,4 +110,11 @@
     <string name="rec_imported">Importati: %1$d</string>
     <string name="rec_import_dup">Già nell\'elenco: %1$d</string>
     <string name="rec_import_bad">Non sono viaggi di OpenCarScan: %1$d</string>
+    <string name="charge_title">Prezzi di ricarica</string>
+    <string name="charge_row">Quanto costano le colonnine in Italia, gestore per gestore</string>
+    <string name="charge_hint">Prezzi al kWh in Italia, IVA compresa e senza abbonamento, dal meno caro in AC. AC è la ricarica più lenta, DC quella veloce. Sono i listini che i gestori pubblicano sui loro siti, letti ogni giorno: possono cambiare da una colonnina all\'altra, quindi vale il prezzo che vedi prima di ricaricare.</string>
+    <string name="charge_wait">Carico…</string>
+    <string name="charge_none">Non è stato possibile scaricare i prezzi: riprova con Internet attivo</string>
+    <string name="charge_from">da %1$s kW %2$s €</string>
+    <string name="charge_app">con l\'app %1$s</string>
 </resources>

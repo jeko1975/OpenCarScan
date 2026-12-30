@@ -232,7 +232,7 @@ class Simulator:
         now = {"ODOMETER": 23456, "SPEED": speed, "EV_SOC": 68 - t / 120, "EV_SOH": 96, "EV_VOLTAGE": 372 - speed * 0.1, "EV_RANGE": 291 - t / 60,
                "EV_CURRENT": 1.5 + speed * 0.7 + (18 * math.sin(t / 4) if speed else 0), "EV_TEMP": 25, "EV_TEMP_MAX": 27, "EV_TEMP_MIN": 24, "EV_CELL_MAX": 3.84, "EV_CELL_MIN": 3.82}
         size, whole = (max(f.bit + f.length for f in read.fields) + 7) // 8, 0
-        for f in read.fields:
+        for f in {f.id: f for f in reversed(read.fields)}.values():  # di piu' formati dello stesso valore, il primo
             n = round((now[f.id] - f.add) / f.scale) & (1 << f.length) - 1
             if f.little:
                 n = int.from_bytes(n.to_bytes(f.length // 8, "little"), "big")

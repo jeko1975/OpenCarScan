@@ -834,7 +834,12 @@ class Elm:
         """Valori di una richiesta della batteria di trazione, solo dentro [at]."""
         echo = [int(read.cmd[:2], 16) + 0x40] + hex_bytes(read.cmd[2:])
         data = next((m.bytes[len(echo):] for m in self.ask(read.cmd).messages if m.bytes[:len(echo)] == echo), None)
-        return {f.id: v for f in read.fields if data is not None and (v := TABLES.decode(f, data)) is not None}
+        out = {}
+        for f in read.fields if data is not None else []:
+            # Lo stesso valore puo' avere piu' formati: vale il primo che da' un numero credibile.
+            if f.id not in out and (v := TABLES.decode(f, data)) is not None:
+                out[f.id] = v
+        return out
 
     # ---- basso livello ----
 
@@ -879,7 +884,7 @@ class Elm:
     def _exchange(self, cmd, timeout):
         echo = bare(cmd)
         # Una richiesta standard non va mai alla sola centralina PSA, e viceversa.
-        right = echo in TABLES.requests if self.target else echo in PSA_REQUESTS if self.psa_address else echo not in PSA_REQUESTS | TABLES.requests
+        right = echo in TABLES.requests if self.target else echo in PSA_REQUESTS if self.psa_address else echo[:2] == "01" or echo not in PSA_REQUESTS | TABLES.requests
         assert echo.startswith("AT") or right, f"{cmd} all'indirizzo sbagliato"
         while self.port.read(0):  # avanzi di una risposta arrivata in ritardo
             pass

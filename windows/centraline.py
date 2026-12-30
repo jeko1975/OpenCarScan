@@ -10,7 +10,7 @@ Address = namedtuple("Address", "tx rx ext")
 Slot = namedtuple("Slot", "address kind")
 Field = namedtuple("Field", "id bit length scale add signed little")
 Read = namedtuple("Read", "address cmd fields")
-Car = namedtuple("Car", "names reads")
+Car = namedtuple("Car", "names reads flags")  # flags: h = vale anche per le ibride, m = nome che hanno anche auto a benzina
 
 FAULTS, MASK = "19020D", 0x0D  # presenti (01), in attesa (04), confermati (08)
 INFO = (0xF187, 0xF191, 0xF189, 0xF195)  # ricambio, hardware, versione del software
@@ -67,7 +67,7 @@ class Tables:
         for l in ev:
             p = l.split("|")
             if p[0] == "car":
-                self.cars.append(Car([tuple(n.split(":", 1)) for n in p[1].split(";")], []))
+                self.cars.append(Car([tuple(n.split(":", 1)) for n in p[1].split(";")], [], p[2] if len(p) > 2 else ""))
             elif p[0] == "read":
                 fields = [Field(n if n in ("SPEED", "ODOMETER") else "EV_" + n, int(b), int(size), float(scale), float(add), s == "1", little == "1")
                           for n, b, size, scale, add, s, little in (f.split(",") for f in p[6].split(";"))]
@@ -85,9 +85,20 @@ class Tables:
         return once([s for s in own or [] if wide(s.address) or len(own) < len(ALL11)] + ALL29) if p and p in "79" else []
 
     def car(self, make, model):
-        """La tabella dell'auto, o None. Molti nomi (Kona, 500, Corsa) sono anche di auto a benzina: li' nessuno risponde."""
-        a, b = make.strip().lower(), model.strip().lower()
-        return next((c for c in self.cars if a and b and any(m == a and matches(b, n) and (not HYBRID.search(b) or HYBRID.search(n)) for m, n in c.names)), None)
+        """La tabella dell'auto: del suo modello, se no della sua marca, se no quella di tutte (l'ultima, il PID 9A)."""
+        a, b = plain(make), plain(model)
+        hybrid = HYBRID.search(b)
+        return next(c for c in self.cars if any(plain(m) == a and (n == "*" or b and matches(b, plain(n))) and (not hybrid or "h" in c.flags or HYBRID.search(n)) or m == "*" for m, n in c.names))
+
+    @property
+    def any_car(self):
+        return self.cars[-1]
+
+    def surely(self, make, model):
+        """Marca e modello bastano a dire che e' elettrica o ibrida?"""
+        m = model.strip().lower()
+        # La «E» da sola vuol dire elettrica (e-208, Corsa-e), ma non sulla Classe E ne' sulla E-Pace.
+        return "m" not in self.car(make, model).flags or ELECTRIC.search(m) is not None or not re.match("mercedes|jaguar", make.strip().lower()) and LONE_E.search(m) is not None
 
     def decode(self, f, data):
         """Il valore di [f] nei byte dopo servizio e DID; None se mancano byte o il numero non e' credibile."""
@@ -104,6 +115,11 @@ class Tables:
         return v if low <= v <= high else None
 
 
+def plain(name):
+    """Minuscolo e senza trattini: «CR-V» e «CR V» sono la stessa auto."""
+    return re.sub(r"[\s-]+", " ", name.strip().lower())
+
+
 def matches(model, name):
     if name[0] == "=":
         return model == name[1:]
@@ -114,14 +130,19 @@ def matches(model, name):
 
 # Un'ibrida non ha la batteria dell'elettrica con lo stesso nome: le vale solo una tabella da ibrida.
 HYBRID = re.compile(r"[iy]brid|\bm?hev\b|phev|plug|\bgte\b|\bt[4-8]\b|\bem[- ]?i\b|starship")
-SHARED = re.compile(r"(ioniq|kona|niro|golf|up!?|500|208|corsa|zs|xc40)( .*)?")
-ELECTRIC = re.compile(r"elet?[ckt]|(^|[\W\d_])e([\W\d_]|$)|\bb?ev\b|recharge|phev|plug|500e|ioniq [569]")
+ELECTRIC = re.compile(r"elet?[ckt]|\bb?ev\b|recharge|phev|plug|500e|(?<!mild )(?<!mild-)\be?h?[iy]brid|\bhev\b|energi\b|\bgte\b|\bt8\b|4xe|tfsi ?e\b|[0-9]{2} ?d?x?e\b|[0-9]{3}h\b")
+LONE_E = re.compile(r"(^|[\W\d_])e([\W\d_]|$)")
+TRACTION = 100  # V: sotto e' la batteria di un'ibrida leggera, o un numero che non c'entra
 
 
-def surely(model):
-    """Il nome basta a dire che e' elettrica?"""
-    m = model.strip().lower()
-    return not SHARED.fullmatch(m) or ELECTRIC.search(m) is not None
+def unproved(car):
+    """Tabella di un modello, e non di una marca intera, senza la tensione: se l'auto non dice che carburante usa si prova lo stesso."""
+    return not any(n == "*" for _, n in car.names) and not any(f.id == "EV_VOLTAGE" for r in car.reads for f in r.fields)
+
+
+def electrified(fuel):
+    """Il carburante dichiarato (PID 51) dice che una batteria di trazione c'e': elettrica o ibrida."""
+    return fuel == 8 or fuel in range(15, 22)
 
 
 def derive(values):

@@ -20,6 +20,7 @@ CHARGING_VOLTS = 13.2  # da qui in su l'alternatore carica: il motore gira
 PSA_STEP, PSA_PER_STEP = 2, 3
 FAULTS_EVERY, FAULTS_ALL = 30, 300
 EV_STEP = 1  # batteria delle elettriche: una centralina per volta
+HYBRID_PID = 0x9A  # tensione e corrente della batteria di trazione
 SCAN_MAX_KMH, SCAN_CHUNK = 5, 8
 BREATHE = 0.4
 EMPTY = {"status": "NOT_SET", "device": "", "adapter": "", "protocol": "", "supported": None, "values": {}, "mil": None, "dtcs": None,
@@ -204,12 +205,13 @@ class Obd:
             if not have:
                 self.one_by_one_failed = key, time.monotonic()
         ev_named = self.ev_named(key)
-        if not have and silence and not ev_named:
+        sure = elm.TABLES.surely(self.car.make(), self.car.model())
+        if not have and silence and not sure:
             raise silence
-        ev_car, ev, ev_km = self.ev_car(key), {}, None
-        if not have and ev_car and e.choose("7" if centraline.wide(ev_car.reads[0].address) else "6"):
+        ev_car, ev, ev_km, ev_reads = self.ev_car(key), {}, None, []
+        if not have and ev_car and sure and e.choose("7" if centraline.wide(ev_car.reads[0].address) else "6"):
             # Molte elettriche non rispondono alle richieste standard: ci sono se risponde la batteria.
-            ev, ev_km = self.probe_ev(e, key, ev_car, True)
+            ev, ev_km, ev_reads = self.probe_ev(e, key, ev_car, True)
         if not have and not ev:
             self.fresh("NO_CAR", adapter=e.version, volts=rest)
             self.port.close()
@@ -231,9 +233,11 @@ class Obd:
         except OSError:
             pass
         speed_too = BY_ID["SPEED"]["pid"] not in have
-        # Con benzina, gasolio o gas non c'e' una batteria di trazione da leggere; un'ibrida pero' puo' dire benzina.
-        if have and ev_car and (fuel not in range(1, 8) or centraline.surely(self.car.model())):
-            ev, ev_km = self.probe_ev(e, key, ev_car, speed_too)
+        # La tabella dell'auto e, se non risponde nessuno, il PID 9A di quelle che lo dichiarano.
+        others = elm.TABLES.any_car
+        for c in ([ev_car] if ev_car is not others else []) + ([others] if HYBRID_PID in have else []) if have and ev_car else []:
+            if not ev:
+                ev, ev_km, ev_reads = self.probe_ev(e, key, c, speed_too, sure or centraline.electrified(fuel) or fuel is None and centraline.unproved(c))
         if ev_car:
             self.log("batteria di trazione: " + (" ".join(ev) or "nessun dato"))
         values |= ev
@@ -246,9 +250,8 @@ class Obd:
         self.fuel = registra.FUELS.get(fuel)
         # Le letture della batteria, una centralina per volta.
         batteries = {}
-        for r in ev_car.reads if ev else []:
-            if any(f.id in ev for f in r.fields):
-                batteries.setdefault(r.address, []).append(r)
+        for r in ev_reads:
+            batteries.setdefault(r.address, []).append(r)
         batteries, ev_turn, ev_at = list(batteries.values()), 0, 0
         shown = [p for p in PIDS if p["id"] in ev and p not in mine]
         # Quello che serve al consumo si legge a ogni giro, come le lancette.
@@ -342,7 +345,7 @@ class Obd:
     def ev_named(self, key):
         """La tabella che spetta a marca e modello di adesso. Il simulatore fa la batteria solo se il nome e' di un'elettrica."""
         model = self.car.model()
-        return elm.TABLES.car(self.car.make(), model) if key != "sim" or centraline.surely(model) else None
+        return elm.TABLES.car(self.car.make(), model) if key != "sim" or elm.TABLES.surely(self.car.make(), model) else None
 
     def ev_car(self, key):
         """La tabella della batteria di quest'auto; None se non c'e' o se l'adattatore non sa cambiare indirizzo."""
@@ -370,10 +373,32 @@ class Obd:
         centraline.derive(out)
         return out, km
 
-    def probe_ev(self, e, key, car, speed):
-        """Tutti i valori della tabella; la velocita' da sola non dice che c'e' una batteria di trazione."""
-        out, km = self.read_ev(e, key, car.reads, speed)
-        return (out, km) if set(out) - {"SPEED"} else ({}, None)
+    def probe_ev(self, e, key, car, speed, sure=True):
+        """(valori, chilometri, letture che li danno). Di ogni valore vale la prima lettura che risponde: la tabella ne ha piu' d'una perche'
+        la stessa auto cambia centralina con gli anni. Se non si sa che e' elettrica o ibrida ([sure]) serve prima una tensione vera:
+        un'auto a benzina col suo stesso nome non ne ha."""
+        if not sure:
+            volts = [r._replace(fields=[f for f in r.fields if f.id == "EV_VOLTAGE"]) for r in car.reads if any(f.id == "EV_VOLTAGE" for f in r.fields)]
+            if not any(self.read_ev(e, key, [r], False)[0].get("EV_VOLTAGE", 0) >= centraline.TRACTION for r in volts):
+                return {}, None, []
+        found = {}  # valore -> (numero, lettura)
+        for a in dict.fromkeys(r.address for r in car.reads):
+            def read(some=[r for r in car.reads if r.address == a]):
+                for r in some:
+                    for i, v in e.ev(r).items():
+                        # Uno zero puo' essere di una centralina che quel dato non lo tiene: se un'altra ne da' uno vero vale quello.
+                        if i not in found or found[i][0] == 0 and v and i not in ("EV_CURRENT", "SPEED"):
+                            found[i] = v, r
+            self.alone(key, lambda: e.at(a, read))
+        km = found.pop("ODOMETER", (None,))[0]
+        if not speed:
+            found.pop("SPEED", None)
+        if not set(found) - {"SPEED"}:
+            return {}, None, []
+        reads = [r._replace(fields=mine) for r in car.reads if (mine := [f for f in r.fields if f.id in found and found[f.id][1] is r])]
+        out = {i: v for i, (v, _) in found.items()}
+        centraline.derive(out)
+        return out, km, reads
 
     def scan(self, e, key, have):
         """Diagnosi di tutte le centraline, a gruppi: in mezzo si legge la velocita', e se l'auto si muove ci si ferma."""

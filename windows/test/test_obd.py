@@ -340,17 +340,31 @@ class Units(unittest.TestCase):
         self.assertIsNotNone(t.car("Hyundai", "IONIQ 5"))
         self.assertIs(t.car("Volkswagen", "ID.4"), t.car("volkswagen", "id.4 pro"))
         self.assertIsNot(t.car("BMW", "iX"), t.car("BMW", "iX3"))
-        for no in (("BMW", "X3"), ("Geely", "Starray"), ("Hyundai", ""), ("Ford", "Mustang")):
-            self.assertIsNone(t.car(*no), no)
-        self.assertFalse([m for m in ("Golf", "500", "Corsa", "208", "Kona", "ZS", "up!", "XC40") if centraline.surely(m)])
-        self.assertTrue(all(map(centraline.surely, ("e-Golf", "500e", "Corsa-e", "e-208", "Kona Electric", "ZS EV", "e-up!", "XC40 Recharge", "ID.3", "IONIQ 5", "Leaf"))))
+        # Tutte le marche hanno una tabella, l'ultima e' quella di tutte: il nome dice quale.
+        for make, model, name in (("Hyundai", "Ioniq Plug-in", "hyundai:ioniq plug"), ("Hyundai", "Ioniq", "hyundai:ioniq"), ("Hyundai", "Kona Hybrid", "hyundai:kona"), ("Volkswagen", "Golf GTE", "volkswagen:*"), ("Volkswagen", "e-Golf", "volkswagen:golf"),
+            ("Volvo", "XC40 T5 Recharge", "volvo:xc40 t5"), ("Volvo", "XC40 Recharge", "volvo:xc40"), ("Kia", "Niro EV", "kia:niro"), ("BMW", "X3", "bmw:*"), ("BMW", "330e", "bmw:^3"),
+            ("BMW", "iX2", "bmw:ix2"), ("Geely", "Starray", "*:*"), ("Ford", "Mustang", "ford:*"), ("Ford", "Kuga PHEV", "ford:kuga"), ("Hyundai", "", "hyundai:*"),
+            ("", "", "*:*"), ("Omoda", "5 Hybrid", "*:*"), ("Toyota", "Yaris Cross", "toyota:yaris cross"), ("Toyota", "Yaris Hybrid", "toyota:yaris"), ("Toyota", "CHR", "toyota:*"),
+            ("Toyota", "C HR", "toyota:c-hr"), ("Honda", "CR V e:HEV", "honda:cr-v"), ("Renault", "5 E-Tech", "renault:5 e"), ("Opel", "Ampera-e", "opel:ampera-e"), ("Opel", "Ampera", "opel:ampera"),
+            ("Audi", "Q8 e-tron", "audi:q8 e-tron"), ("Audi", "Q8", "audi:q8"), ("Audi", "A6 e-tron", "audi:a6 e-tron"), ("Peugeot", "e-308", "peugeot:e-308"), ("Peugeot", "308 Hybrid", "peugeot:308"),
+            ("Citroën", "ë-C4", "citroën:*"), ("Leapmotor", "B05", "leapmotor:*"), ("BYD", "Seal U DM-i", "byd:*"), ("Mercedes-Benz", "EQE", "mercedes-benz:^eq"), ("Lancia", "Ypsilon", "lancia:*"),
+            ("Tesla", "Model 3", "*:*")):
+            self.assertIn(tuple(name.split(":")), t.car(make, model).names, (make, model))
+        # Il nome basta a dire che e' elettrica o ibrida? Se no la batteria vale solo con una tensione vera.
+        for names, want in (("Volkswagen Golf;Fiat 500;Opel Corsa;Peugeot 208;Hyundai Kona;MG ZS;Volkswagen up!;Volvo XC40;Mercedes-Benz E 220 d;Mercedes-Benz Classe E;Jaguar E-Pace;BMW 320d;Toyota Yaris;"
+                             "Ford Puma Mild Hybrid;Geely Starray;Tesla ;Audi Q8 50 TDI", False),
+                            ("Volkswagen e-Golf;Fiat 500e;Opel Corsa-e;Peugeot e-208;Hyundai Kona Electric;MG ZS EV;Volkswagen e-up!;Volvo XC40 Recharge;Volkswagen ID.3;Hyundai IONIQ 5;Nissan Leaf;BMW 330e;"
+                             "BMW X5 xDrive45e;Mercedes-Benz E 300 de;Mercedes-Benz EQA;Toyota Yaris Hybrid;Toyota Prius;Lexus NX 450h;Honda Jazz e:HEV;Jeep Compass 4xe;Audi Q5 TFSI e;Volvo XC60 T8;Volkswagen Tiguan eHybrid;Fiat Panda Ibrida;BYD Seal;Geely Starray EM-i", True)):
+            for n in names.split(";"):
+                self.assertEqual(want, t.surely(*n.split(" ", 1)), n)
+        self.assertEqual([8, 15, 17, 21], [f for f in (None, 1, 4, 7, 8, 9, 15, 17, 21, 22) if centraline.electrified(f)])
         self.assertEqual((239, 230, 0, 246, 255, 26), tuple(len(t.slots(*x)) for x in (("", "A7"), ("Honda", "6"), ("Audi", "A3"), ("Geely", "6"), ("Geely", "7"), ("MG", "6"))))
 
     def test_read_only(self):
         t = elm.TABLES
-        self.assertFalse([c for c in t.requests if not re.fullmatch(r"19020D|21[0-9A-F]{2}|22[0-9A-F]{4}", c)])
+        self.assertFalse([c for c in t.requests if not re.fullmatch(r"19020D|21[0-9A-F]{2}|22[0-9A-F]{4}|019A", c)])
         self.assertFalse([c for c in t.commands if not c.startswith(("ATSH", "ATCRA", "ATCP", "ATCEA", "ATFCSH", "ATFCSD"))])
-        self.assertFalse([c for c in (t.requests - elm.PSA_REQUESTS) | (t.commands - elm.AT) if elm.allowed(c)])
+        self.assertFalse([c for c in (t.requests - elm.PSA_REQUESTS - {"019A"}) | (t.commands - elm.AT) if elm.allowed(c)])
         e = car("FAULTS")
         for c in ("19020D", "22F187", "ATSH7E4"):
             with self.assertRaises(ValueError):
@@ -368,7 +382,9 @@ class Units(unittest.TestCase):
         self.assertEqual([int(x, 16) for x in re.search(r"INFO: List<Int> = listOf\((.*?)\)", src)[1].split(", ")], list(centraline.INFO))
         self.assertEqual({int(a, 16): b for a, b in re.findall(r'0x(\w\w) to "(\w+)"', src)}, centraline.NAMES29)
         ev = (KOTLIN / "Ev.kt").read_text(encoding="utf-8")
-        self.assertIn(centraline.SHARED.pattern, ev)
+        for r in (centraline.HYBRID, centraline.ELECTRIC):
+            self.assertIn(r.pattern.replace("\\", "\\\\"), ev)
+        self.assertIn(f"TRACTION = {centraline.TRACTION}.0", ev)
 
 
 class Names(unittest.TestCase):
@@ -510,12 +526,12 @@ class Reading(unittest.TestCase):
         # Nissan e Renault recenti: motore a 29 bit, ABS e airbag ancora a 11.
         self.assertTrue({"760", "772"} <= {s.address.rx for s in t.slots("Nissan", "7")})
         self.assertIn("785", [s.address.rx for s in t.slots("Mitsubishi", "6")])
-        for make, model, name in (("Hyundai", "Ioniq Plug-in", "ioniq plug"), ("Hyundai", "Ioniq", "ioniq"), ("Hyundai", "Kona Hybrid", None), ("Volkswagen", "Golf GTE", None),
-                                  ("Volkswagen", "e-Golf", "golf"), ("Volvo", "XC40 T5 Recharge", "xc40 t4"), ("Volvo", "XC40 Recharge", "polestar 2"), ("Kia", "Niro EV", "kona"), ("Geely", "EX5 EM-i", "em-i"),
+        for make, model, name in (("Hyundai", "Ioniq Plug-in", "ioniq plug"), ("Hyundai", "Ioniq", "ioniq"), ("Hyundai", "Kona Hybrid", "palisade"), ("Volkswagen", "Golf GTE", "*"),
+                                  ("Volkswagen", "e-Golf", "golf"), ("Volvo", "XC40 T5 Recharge", "xc40 t4"), ("Volvo", "XC40 Recharge", "xc40"), ("Kia", "Niro EV", "kona"), ("Geely", "EX5 EM-i", "em-i"),
                                   ("Geely", "Galaxy Starship 7", "em-i"), ("Geely", "Starship 7 EM-i Max", "em-i"), ("Geely", "Starray EMi", "em-i"), ("Geely", "EX5 PHEV", "em-i"), ("Geely", "E5 EM-i", "em-i"), ("Geely Galaxy", "Starship 7", "em-i"),
-                                  ("Proton", "e.MAS 7 PHEV", "em-i"), ("Proton", "eMas 7", "em-i"), ("Geely", "Starray", None)):
+                                  ("Proton", "e.MAS 7 PHEV", "em-i"), ("Proton", "eMas 7", "em-i"), ("Geely", "Starray", "*")):
             c = t.car(make, model)
-            self.assertEqual(name, c and c.names[0][1], model)
+            self.assertEqual(name, c.names[0][1], model)
         value = lambda make, model, cmd, data: t.decode(next(r for r in t.car(make, model).reads if r.cmd == cmd).fields[0], bytes.fromhex(data))
         self.assertEqual(300, value("Volkswagen", "ID.3", "222AB6", "012C012C00000000"))
         self.assertEqual(20, value("Polestar", "Polestar 2", "224945", "00003C"))
@@ -546,6 +562,31 @@ class Reading(unittest.TestCase):
             def mode01(self, pid):
                 return "01" if pid == 0x51 else super().mode01(pid)
         self.session(lambda: Petrol(slow=False, ev=c), Car("Geely", "Starray EM-i"), lambda s: s["values"].get("EV_SOC"))
+
+    def test_petrol_or_hybrid(self):
+        """Lo stesso nome a benzina e ibrida: la batteria c'e' solo se da' una tensione vera, e di ogni valore vale la prima lettura buona."""
+        c = elm.TABLES.car("Toyota", "Yaris")
+
+        def of(volts, soc=68, silent=()):
+            class Petrol(Simulator):
+                def mode01(self, pid):
+                    return "01" if pid == 0x51 else super().mode01(pid)
+
+                def unit(self, x):
+                    return [(0, "7F2231")] if x in silent else super().unit(x)
+
+                def battery(self, read):
+                    s = super().battery(read)
+                    return f"0000{round(volts * 64):04X}0000" if read.cmd == "221F9A" else f"{round(soc * 2.55):02X}" if read.cmd == "221F5B" else s
+            return lambda: Petrol(slow=False, ev=c)
+        s = self.session(of(180), Car("Toyota", "Yaris"), lambda s: s["values"].get("EV_SOC"))
+        self.assertEqual(180, s["values"]["EV_VOLTAGE"])
+        for a in ((46,), (180, 68, ("221F9A",))):
+            s = self.session(of(*a), Car("Toyota", "Yaris"), lambda s: s["status"] == "CONNECTED" and s["values"].get("SPEED") is not None)
+            self.assertFalse([i for i in s["supported"] if i.startswith("EV_")], a)
+        # Se il nome dice ibrida bastano gli altri valori.
+        s = self.session(of(180, 68, ("221F9A",)), Car("Toyota", "Yaris Hybrid"), lambda s: s["values"].get("EV_SOC"))
+        self.assertNotIn("EV_VOLTAGE", s["supported"])
 
     def test_model_chosen_later(self):
         """Prima ci si collega, poi si sceglie l'auto: la batteria compare senza ricollegarsi a mano."""

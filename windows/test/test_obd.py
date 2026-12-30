@@ -117,6 +117,37 @@ class Protocol(unittest.TestCase):
 
     LIST = {"0100": "410000180000", "ATDPN": "6"}
 
+    def test_two_units_disagree(self):
+        """Risposte registrate su auto vere (archivi OBDb): i giri del motore elettrico non coprono quelli del motore."""
+        units = {"0100": "41000018 0000\r410000180000\r4100983B8011", "ATDPN": "7", "H:0100": "18DAF1DF06410000180000\r18DAF1DB06410000180000\r18DAF115064100983B8010",
+                 "010C": "410C1B83\r410C0FD2\r410C1E6B", "H:010C": "18DAF1DF04410C1B83\r18DAF11504410C0FD2\r18DAF1DB04410C1E6B",
+                 "010D": "410D00\r410D83\r410DFF", "0142": "4142005A\r41422FA8", "0105": "4105F0\r410556"}
+        e, w = self.car(units)
+        e.supported()
+        for _ in range(2):
+            self.assertEqual(1012.5, e.read(RPM))
+            self.assertEqual("ATH0", w.sent[-1])
+        self.assertEqual(2, w.sent.count("0100"))  # quella con le intestazioni una volta sola
+        self.assertEqual(131, e.read(BY_ID["SPEED"]))  # Renault ZOE
+        n = len(w.sent)
+        self.assertAlmostEqual(12.2, e.read(BY_ID["VOLTAGE"]), 1)  # Volvo XC60
+        self.assertEqual(46, e.read(BY_ID["COOLANT"]))  # Renault Clio
+        self.assertEqual(n + 2, len(w.sent))
+        e, w = self.car({**units, "ATH1": "?"})  # un clone senza intestazioni: la prima risposta
+        e.supported()
+        self.assertEqual(1760.75, e.read(RPM))
+
+    def test_declared_scales(self):
+        """PID 4F e 50: Renault Megane, diesel Volkswagen e Peugeot 308 dichiarano massimi loro."""
+        lists = {"0100": "410000210001", "0120": "412010001001", "0140": "414000030000", "ATDPN": "6"}
+        for limits, air, asked, raw, want in (("000000FF", "00000000", "MAP", "410B0A", 100), ("00000028", "00000000", "MAP", "410B40", 100.4), ("00000000", "00000000", "MAP", "410B63", 99),
+                                              ("20000000", "00000000", "O2_1_WIDE", "41240800FFFF", 1), ("20000000", "00000000", "O2_1_RATIO", "413408008000", 1),
+                                              ("00000000", "64000000", "MAF", "41100306", 11.81), ("00000000", "00000000", "MAF", "41100306", 7.74)):
+            p = BY_ID[asked]
+            e, _ = self.car({**lists, "014F": "414F" + limits, "0150": "4150" + air, f"01{p['pid']:02X}": raw})
+            e.supported()
+            self.assertAlmostEqual(want, e.read(p), 1, asked + limits)
+
     def test_vin_from_two(self):
         frames = lambda *f: "\r".join(h + x for x in f for h in ("7E8", "7E9"))
         two = {**self.LIST, "0902": "014\r0:490201575657\r014\r0:490201575657\r1:5A5A5A314B5A41\r1:5A5A5A314B5A41\r2:57303030303031\r2:57303030303031"}
@@ -313,7 +344,7 @@ class Units(unittest.TestCase):
             self.assertIsNone(t.car(*no), no)
         self.assertFalse([m for m in ("Golf", "500", "Corsa", "208", "Kona", "ZS", "up!", "XC40") if centraline.surely(m)])
         self.assertTrue(all(map(centraline.surely, ("e-Golf", "500e", "Corsa-e", "e-208", "Kona Electric", "ZS EV", "e-up!", "XC40 Recharge", "ID.3", "IONIQ 5", "Leaf"))))
-        self.assertEqual((239, 230, 0, 243, 252, 25), tuple(len(t.slots(*x)) for x in (("", "A7"), ("Honda", "6"), ("Audi", "A3"), ("Geely", "6"), ("Geely", "7"), ("MG", "6"))))
+        self.assertEqual((239, 230, 0, 246, 255, 26), tuple(len(t.slots(*x)) for x in (("", "A7"), ("Honda", "6"), ("Audi", "A3"), ("Geely", "6"), ("Geely", "7"), ("MG", "6"))))
 
     def test_read_only(self):
         t = elm.TABLES

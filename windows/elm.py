@@ -107,6 +107,35 @@ def value(p, data):
     return v if "range" not in p or p["range"][0] <= v <= p["range"][1] else None
 
 
+def scales(limits, air):
+    """Quanto moltiplicare certi valori: l'auto puo' dichiarare un massimo suo (PID 4F e 50; 0 = quello solito)."""
+    out = {}
+    if len(limits) >= 4:
+        ratio, volts, current, pressure = limits[:4]
+        for p in STANDARD:
+            r, second = p["pid"] & 0xFF, p.get("at", 0) == 2
+            top, usual = (pressure * 10, 255) if r == 0x0B else \
+                (volts, 8) if 0x24 <= r <= 0x2B and second else (current, 128) if 0x34 <= r <= 0x3B and second else \
+                (ratio, 2) if 0x24 <= r <= 0x2B or 0x34 <= r <= 0x3B else (0, 1)
+            if top:
+                out[p["id"]] = top / usual
+    if air and air[0]:
+        out["MAF"] = air[0] * 1000 / 65535
+    return out
+
+
+def credible(p, v):
+    """Falso per i numeri con cui una centralina dice «non lo so» senza usare tutti FF."""
+    i = p["id"]
+    if i == "SPEED":
+        return v not in (192, 255)
+    if i == "RPM":
+        return v < 16000
+    if i == "VOLTAGE":
+        return 6 <= v <= 16.5
+    return -40 < v < 200 if i in ("COOLANT", "INTAKE", "OIL", "AMBIENT") else True
+
+
 def dtc(b1, b2):
     return f"{'PCBU'[b1 >> 6]}{b1 >> 4 & 3}{b1 & 15:X}{b2:02X}" if b1 or b2 else None
 
@@ -356,6 +385,7 @@ class Elm:
         self.protocol_unknown = False  # senza sapere se e' CAN i codici non si leggono: a indovinare se ne inventano
         self.target = None  # le richieste vanno (o forse vanno) solo a questa centralina
         self.shared = -1, [], set()
+        self.scales, self.rank = {}, {}  # massimi dichiarati dall'auto; quanti valori ha ogni centralina
 
     @property
     def is_can(self):
@@ -407,6 +437,8 @@ class Elm:
             self.protocol = self._find_protocol()
         if empty and not out:  # certe auto rispondono con l'elenco vuoto ma i valori li danno: si provano i soliti
             out = {p for p in USUAL if any(self.mode01(p, 2))}
+        first = lambda pid: next((b for b in self.mode01(pid, 2) if any(b)), []) if pid in out else []
+        self.scales = scales(first(0x4F), first(0x50))
         for request, some in SHARED.items():  # di ognuno solo i sensori che l'auto ha
             if request in out:
                 data = self.mode01(request, 2) if any("bit" in p for p in some) else []
@@ -435,9 +467,48 @@ class Elm:
         request = p["pid"] & 0xFF
         # Piu' valori nella stessa risposta: finche' se ne leggono di diversi non la si richiede.
         if request != self.shared[0] or p["pid"] in self.shared[2]:
-            self.shared = request, self.mode01(request, 2), set()
+            self.shared = request, self._best(p, self.mode01(request, 2)), set()
         self.shared[2].add(p["pid"])
-        return next((v for b in self.shared[1] if (v := value(p, b)) is not None), None)
+        v = next((v for b in self.shared[1] if (v := value(p, b)) is not None), None)
+        return None if v is None else v * self.scales.get(p["id"], 1)
+
+    def _best(self, p, data):
+        """Se piu' centraline danno valori diversi (ibride): per la velocita' il piu' alto, per il resto quella del motore."""
+        have = [(v, b) for b in data if (v := value(p, b)) is not None]
+        if len(have) < 2:
+            return data
+        good = [x for x in have if credible(p, x[0])] or have
+        numbers = [v for v, _ in good]
+        if p["id"] == "SPEED":
+            good.sort(key=lambda x: -x[0])
+        elif max(numbers) - min(numbers) > max(3, 0.1 * max(map(abs, numbers))):
+            good = self._engine_first(p) or good
+        return [b for _, b in good]
+
+    def _engine_first(self, p):
+        """La stessa richiesta con le intestazioni: prima la centralina che ha piu' valori, che e' sempre quella del motore."""
+        try:
+            self._headers_on()
+            if not self.headers:
+                return []
+            if not self.rank:
+                for base in (0x00, 0x20, 0x40, 0x60):
+                    more = False
+                    for m in self.request(1, f"01{base:02X}").messages:
+                        if m.bytes[1] == base:
+                            some = bitmap(base, m.bytes[2:])
+                            self.rank[m.ecu] = self.rank.get(m.ecu, 0) + len(some)
+                            more |= base + 0x20 in some
+                    if not more:
+                        break
+            request = p["pid"] & 0xFF
+            got = [(m.ecu, value(p, m.bytes[2:]), m.bytes[2:]) for m in self.request(1, f"01{request:02X}").messages if m.bytes[1] == request]
+            return [(v, b) for _, v, b in sorted(got, key=lambda x: (-self.rank.get(x[0], 0), x[0])) if v is not None and credible(p, v)]
+        finally:
+            try:
+                self._headers_off()
+            except AdapterState as x:
+                raise OSError(str(x))
 
     def read_byte(self, pid):
         return next((b[0] for b in self.mode01(pid, 2) if b), None)
@@ -491,7 +562,10 @@ class Elm:
         if self.headers or self.headers_refused:
             return
         self.headers = True  # da subito: se la risposta si perde potrebbero essere accese
-        if "OK" not in self.send("ATH1", 2):
+        said = self.send("ATH1", 2)
+        if "OK" not in said:
+            if said == ["?"]:  # comando sconosciuto: di sicuro sono rimaste spente
+                self.headers = False
             self._headers_off()
             self.headers_refused = True
 
@@ -556,7 +630,7 @@ class Elm:
             for m in data(r, pid):
                 v = value(p, m.bytes)
                 if m.ecu in by and v is not None:
-                    by[m.ecu]["values"].setdefault(pid, v)
+                    by[m.ecu]["values"].setdefault(pid, v * self.scales.get(p["id"], 1))
         return out(OK, frames, partial)
 
     def readiness(self, pid, diesel=None):

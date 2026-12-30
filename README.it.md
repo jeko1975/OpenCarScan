@@ -6,6 +6,8 @@
 
 <p align="center"><img src="docs/demo/opencarscan-demo.webp" width="800" alt="Dimostrazione: cruscotto, codici di errore, stili, grafici, viaggi, avvisi, Android Auto e telefono"><br><a href="https://github.com/jeko1975/OpenCarScan/raw/main/docs/demo/opencarscan-demo.mp4">Scarica il video</a> (MP4, senza audio, testi in inglese)</p>
 
+> ⚠️ **Si usa a proprio rischio.** Gli autori non rispondono di eventuali danni all'auto, a persone o a cose. Leggi l'[esclusione di responsabilità](#esclusione-di-responsabilità) prima di collegare l'app a un'auto.
+
 Con un adattatore ELM327 nella presa OBD dell'auto mostra i valori del motore e spiega perché è accesa la spia.
 
 - **Codici di errore spiegati** in italiano: memorizzati, in attesa e permanenti, i valori salvati al momento del guasto, i controlli sulle emissioni e i test interni della centralina.
@@ -75,6 +77,19 @@ Si compila con `windows/build.ps1` (Python 3.14). La finestra è una pagina che 
 - Provate solo col simulatore: su un'auto vera non le ha ancora controllate nessuno.
 
 Un codice dice la parte interessata, non la causa: prima di cambiare un pezzo, falla controllare.
+
+## Esclusione di responsabilità
+
+**Chi installa o usa OpenCarScan lo fa interamente a proprio rischio, e lo accetta.**
+
+- **Nessuna garanzia.** OpenCarScan è un progetto amatoriale e gratuito, fornito «così com'è». Valori, codici di errore, descrizioni e avvisi possono essere sbagliati, in ritardo, incompleti o mancare. L'app non è uno strumento di diagnosi professionale ed è stata provata su pochissime auto vere.
+- **Nessuna responsabilità.** Nei limiti massimi consentiti dalla legge, gli autori e chi collabora al progetto non rispondono di alcun danno o costo che derivi dall'uso dell'app, dal non poterla usare o dall'essersi fidati di quello che mostra. Sono compresi i danni all'auto, alle sue centraline, alla batteria, all'antifurto, all'adattatore, al telefono o al PC, e poi guasti, riparazioni, perdita di dati o della garanzia, multe, incidenti e danni a persone o cose.
+- **La tua auto, il tuo adattatore.** L'app parla con le centraline attraverso un adattatore che non produciamo e non controlliamo. Certe auto reagiscono male anche alle sole letture. Se succede qualcosa di strano (spie, clacson, antifurto, comportamenti insoliti) stacca subito l'adattatore. Non lasciarlo collegato ad auto parcheggiata: può scaricare la batteria.
+- **Cancellare i codici di errore** elimina dati che al meccanico possono servire e azzera i controlli sulle emissioni. Non ripara il guasto. Non cancellarli senza conoscerne la causa.
+- **In strada.** Non usare mai l'app mentre guidi e rispetta le leggi del tuo paese. Non affidarle mai la sicurezza: gli strumenti e le spie dell'auto vengono sempre prima.
+- **Prima di riparare o sostituire qualcosa** fai controllare l'auto da un meccanico qualificato.
+
+Se non accetti, non usare l'app. Queste condizioni si aggiungono alle sezioni 15 e 16 della [licenza GPL-3.0](LICENSE) e non limitano i diritti e le responsabilità che la legge non permette di escludere.
 
 ## Riservatezza
 

@@ -6,6 +6,8 @@
 
 <p align="center"><img src="docs/demo/opencarscan-demo.webp" width="800" alt="Demo: dashboard, trouble codes, styles, charts, trips, alerts, Android Auto and phone"><br><a href="https://github.com/jeko1975/OpenCarScan/raw/main/docs/demo/opencarscan-demo.mp4">Download the video</a> (MP4, no sound)</p>
 
+> ⚠️ **Use at your own risk.** The authors are not liable for any damage to the car, to people or to property. Read the [disclaimer](#disclaimer) before connecting the app to a car.
+
 With an ELM327 adapter in the car's OBD socket it shows the engine values and explains why the warning light is on.
 
 - **Trouble codes explained**: stored, pending and permanent, the values saved when the fault happened, emission readiness checks and the control unit's own tests.
@@ -75,6 +77,19 @@ Build with `windows/build.ps1` (Python 3.14). The window is a page the program s
 - Tried only with the simulator: nobody has checked them on a real car yet.
 
 A code names the part involved, not the cause: have it checked before replacing anything.
+
+## Disclaimer
+
+**By installing or using OpenCarScan, you accept that you do so entirely at your own risk.**
+
+- **No warranty.** OpenCarScan is a free hobby project, provided "as is". Values, trouble codes, descriptions and alerts can be wrong, late, incomplete or missing. The app is not a professional diagnostic tool and has been tried on very few real cars.
+- **No liability.** To the fullest extent permitted by law, the authors and contributors are not liable for any damage or cost arising from the use of the app, from being unable to use it, or from trusting what it shows. This includes damage to the car, its control units, battery, alarm or adapter, to the phone or PC, breakdowns, repairs, loss of data or warranty, fines, accidents, and harm to people or property.
+- **Your car, your adapter.** The app talks to the car's control units through an adapter we neither make nor check. Some cars react badly even to read requests. If anything unusual happens (warning lights, horn, alarm, odd behaviour), unplug the adapter at once. Don't leave it plugged in with the car parked: it can drain the battery.
+- **Clearing trouble codes** erases data a mechanic may need and resets the emission readiness checks. It does not repair the fault. Don't clear codes without knowing the cause.
+- **On the road.** Never operate the app while driving, and follow the law of your country. Never rely on it for safety: the car's own instruments and warning lights always come first.
+- **Before repairing or replacing anything**, have the car checked by a qualified mechanic.
+
+If you don't accept this, don't use the app. These terms add to sections 15 and 16 of the [GPL-3.0 licence](LICENSE), and do not limit rights or liability that the law does not allow to be excluded.
 
 ## Privacy
 

@@ -166,7 +166,7 @@ class ObdDiagView(private val a: Activity, private val onCode: ((String) -> Unit
         if (f.frames.isEmpty()) line(tr(R.string.obd_diag_freeze_none), ObdUi.OFF)
         for (frame in f.frames) {
             line(tr(R.string.obd_diag_freeze_code, frame.code) + by(frame.ecu), Color.WHITE, 15f, bold = true, top = 4f)
-            for (p in FreezePid.ALL) frame.values[p.request]?.let { p.value(it.toIntArray()) }?.let { row(p.label, p.text(it)) }
+            for (p in FreezePid.ALL) frame.values[p.request]?.let { p.value(it.toIntArray()) }?.let { it * ObdScales(frame.values).of(p) }?.let { row(p.label, p.text(it)) }
         }
         if (f.partial) line(tr(R.string.obd_diag_partial), ObdUi.BAD, 13f)
     }

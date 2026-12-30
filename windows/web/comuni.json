@@ -1,5 +1,5 @@
 {
- "version": "0.4.1",
+ "version": "0.4.2",
  "texts": {
   "en": {
    "app_hint_choose": "No adapter chosen. Click here to choose one or to try the simulator.",
@@ -7556,7 +7556,7 @@
   "read|6|7D2|7DA||221F0D|SPEED,0,8,1,0,0,0",
   "read|6|7D2|7DA||221F9A|VOLTAGE,16,16,0.015625,0,0,0;CURRENT,32,16,0.1,0,1,0",
   "read|6|7D2|7DA||221FA6|ODOMETER,0,32,0.1,0,0,0",
-  "car|geely:em-i;geely:ex5;volvo:ex30",
+  "car|geely:em-i;geely:em i;geely:emi;geely:starship 7;geely:starray phev;geely:starray hybrid;geely:ex5 phev;geely:ex5 hybrid;geely:e5 phev;geely:e5 hybrid;geely:ex5;geely:e5;geely galaxy:em-i;geely galaxy:starship 7;geely galaxy:e5;proton:e.mas 7 phev;proton:emas 7 phev;proton:e.mas 7;proton:emas 7;volvo:ex30",
   "read|7|1DD01635|1EC6AE80||224801|SOC,0,16,0.002,0,0,0",
   "read|7|1DD01635|1EC6AE80||224802|CURRENT,0,16,0.1,-1638.4,0,0",
   "read|7|1DD01635|1EC6AE80||224803|VOLTAGE,0,16,0.01,0,0,0",
@@ -7583,7 +7583,7 @@
   "make|mercedes-benz|7E2:abs 662>5E2:motor 624>5A4:motor 18DA58F1>18DAF158:engine 18DA5DF1>18DAF15D 60A>481 *",
   "make|great wall;haval;ora;wey|782>7C2:abs 766>7A6:cluster 763>7A3:hvac 773>7B3:media 78B>7CB:battery 787>7C7:motor 777>7B7 76C>7AC *",
   "make|chevrolet;holden;buick;cadillac;gmc|7E1 7E2:transmission 7E4:battery 7E5:abs 7E6:abs 7E7:battery 241>641:body 243>643:abs 14DA11F1>142AF111:engine 14DA18F1>142AF118:transmission 14DA28F1>142AF128:abs 257>657 *",
-  "make|geely;volvo;polestar;zeekr|1DD01635>1EC6AE80:battery 1DD01650>1ECA0E80:charger 1DD01601>1EC02E80:gateway 1DD01637>1EC6EE80:motor 1DD01701>1EE02E80:motor 1DD01D01>1FA02E80:body 1DD01630>1EC60E80:engine 1DD01632>1EC64E80:transmission 1DD01631>1EC62E80:abs 1DD01A11>1F422E80:hvac 1DD01634>1EC68E80:charger 1DD01692>1ED24E80:motor 1DD01638>1EC70E80:awd 1DD01602>1EC04E80 1DD01801>1F002E80 1DD01A01>1F402E80 *",
+  "make|geely;geely galaxy;proton;volvo;polestar;zeekr|1DD01635>1EC6AE80:battery 1DD01650>1ECA0E80:charger 1DD01601>1EC02E80:gateway 1DD01637>1EC6EE80:motor 1DD01701>1EE02E80:motor 1DD01D01>1FA02E80:body 1DD01630>1EC60E80:engine 1DD01632>1EC64E80:transmission 1DD01631>1EC62E80:abs 1DD01A11>1F422E80:hvac 1DD01634>1EC68E80:charger 1DD01692>1ED24E80:motor 1DD01638>1EC70E80:awd 1DD01602>1EC04E80 1DD01801>1F002E80 1DD01A01>1F402E80 *",
   "fault|01 02 04 09|general",
   "fault|11|short_ground",
   "fault|12|short_battery",
@@ -7829,6 +7829,9 @@
    "Starray",
    "Starray EM-i",
    "EX5",
+   "EX5 EM-i",
+   "E5 EM-i",
+   "Starship 7 EM-i",
    "EX2",
    "Coolray",
    "Atlas",
@@ -7844,6 +7847,17 @@
    "Galaxy L7",
    "Boyue",
    "Xingyue L"
+  ],
+  "proton": [
+   "e.MAS 7",
+   "e.MAS 7 PHEV",
+   "X50",
+   "X70",
+   "X90",
+   "S70",
+   "Saga",
+   "Persona",
+   "Iriz"
   ],
   "lynk & co": [
    "01",

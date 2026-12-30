@@ -59,7 +59,8 @@ read|7|1DD01635|1EC6AE80||224945|TEMP_MAX,8,16,0.01,-50,0,0
 # aciseau/geely-ex5-obd-mqtt-gateway (EX5) e ifmeidan/ex-30-driver-display (EX30), tutti e due MIT, d'accordo fra loro su 4801-4803.
 # Sulle ibride EM-i nessuno le ha ancora verificate: lo stesso indirizzo risponde sulla Volvo XC60 plug-in (meatpiHQ/wican-fw).
 BECM = "read|7|1DD01635|1EC6AE80||22"
-EXTRA = "car|geely:em-i;geely:ex5;volvo:ex30\n" + "".join(BECM + r + "\n" for r in (
+# La Starray EM-i in altri mercati e' la EX5 o E5 EM-i, la (Galaxy) Starship 7 EM-i o la Proton e.MAS 7 PHEV; EX5, E5 ed e.MAS 7 da sole sono l'elettrica. "Starray" da sola no: c'e' anche a benzina.
+EXTRA = "car|geely:em-i;geely:em i;geely:emi;geely:starship 7;geely:starray phev;geely:starray hybrid;geely:ex5 phev;geely:ex5 hybrid;geely:e5 phev;geely:e5 hybrid;geely:ex5;geely:e5;geely galaxy:em-i;geely galaxy:starship 7;geely galaxy:e5;proton:e.mas 7 phev;proton:emas 7 phev;proton:e.mas 7;proton:emas 7;volvo:ex30\n" + "".join(BECM + r + "\n" for r in (
     "4801|SOC,0,16,0.002,0,0,0", "4802|CURRENT,0,16,0.1,-1638.4,0,0", "4803|VOLTAGE,0,16,0.01,0,0,0", "4907|CELL_MAX,8,16,0.001,0,0,0",
     "4908|CELL_MIN,8,16,0.001,0,0,0", "491B|TEMP,0,16,0.01,-50,0,0", "4945|TEMP_MAX,8,16,0.01,-50,0,0", "DD01|ODOMETER,0,24,1,0,0,0", "EE06|SOH,0,16,0.02,0,0,0"))
 

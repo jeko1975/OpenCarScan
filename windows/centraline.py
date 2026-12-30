@@ -113,7 +113,7 @@ def matches(model, name):
 
 
 # Un'ibrida non ha la batteria dell'elettrica con lo stesso nome: le vale solo una tabella da ibrida.
-HYBRID = re.compile(r"[iy]brid|\bm?hev\b|phev|plug|\bgte\b|\bt[4-8]\b|\bem-i\b")
+HYBRID = re.compile(r"[iy]brid|\bm?hev\b|phev|plug|\bgte\b|\bt[4-8]\b|\bem[- ]?i\b|starship")
 SHARED = re.compile(r"(ioniq|kona|niro|golf|up!?|500|208|corsa|zs|xc40)( .*)?")
 ELECTRIC = re.compile(r"elet?[ckt]|(^|[\W\d_])e([\W\d_]|$)|\bb?ev\b|recharge|phev|plug|500e|ioniq [569]")
 

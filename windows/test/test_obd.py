@@ -511,7 +511,9 @@ class Reading(unittest.TestCase):
         self.assertTrue({"760", "772"} <= {s.address.rx for s in t.slots("Nissan", "7")})
         self.assertIn("785", [s.address.rx for s in t.slots("Mitsubishi", "6")])
         for make, model, name in (("Hyundai", "Ioniq Plug-in", "ioniq plug"), ("Hyundai", "Ioniq", "ioniq"), ("Hyundai", "Kona Hybrid", None), ("Volkswagen", "Golf GTE", None),
-                                  ("Volkswagen", "e-Golf", "golf"), ("Volvo", "XC40 T5 Recharge", "xc40 t4"), ("Volvo", "XC40 Recharge", "polestar 2"), ("Kia", "Niro EV", "kona")):
+                                  ("Volkswagen", "e-Golf", "golf"), ("Volvo", "XC40 T5 Recharge", "xc40 t4"), ("Volvo", "XC40 Recharge", "polestar 2"), ("Kia", "Niro EV", "kona"), ("Geely", "EX5 EM-i", "em-i"),
+                                  ("Geely", "Galaxy Starship 7", "em-i"), ("Geely", "Starship 7 EM-i Max", "em-i"), ("Geely", "Starray EMi", "em-i"), ("Geely", "EX5 PHEV", "em-i"), ("Geely", "E5 EM-i", "em-i"), ("Geely Galaxy", "Starship 7", "em-i"),
+                                  ("Proton", "e.MAS 7 PHEV", "em-i"), ("Proton", "eMas 7", "em-i"), ("Geely", "Starray", None)):
             c = t.car(make, model)
             self.assertEqual(name, c and c.names[0][1], model)
         value = lambda make, model, cmd, data: t.decode(next(r for r in t.car(make, model).reads if r.cmd == cmd).fields[0], bytes.fromhex(data))
